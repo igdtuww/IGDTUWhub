@@ -46,20 +46,22 @@ document.addEventListener("DOMContentLoaded", () => {
             "Understanding Human Values",
           ],
         },
-        // 3: {
-        //   "5th Semester": [
-        //     // "AI Ethics",
-        //     // "AI in Healthcare",
-        //     // "Advanced ML",
-        //     // "Mobile Computing",
-        //   ],
-        //   "6th Semester": [
-        //     // "Capstone Project",
-        //     // "Blockchain",
-        //     // "Cyber Security",
-        //     // "Cloud Computing",
-        //   ],
-        // },
+        3: {
+          "5th Semester": [
+            "Machine Learning",
+            "Java Programming",
+            "Theory of Computation",
+            "Recommender Systems",
+            "Disaster Management",
+            "Competitive Coding",
+          ],
+          "6th Semester": [
+            // "Capstone Project",
+            // "Blockchain",
+            // "Cyber Security",
+            // "Cloud Computing",
+          ],
+        },
         // 4: {
         //   "7th Semester": [
         //     // "Data Analytics",
@@ -118,20 +120,23 @@ document.addEventListener("DOMContentLoaded", () => {
             "Understanding Human Values",
           ],
         },
-        // 3: {
-        //   "5th Semester": [
-        //     // "Big Data",
-        //     // "Information Security",
-        //     // "Advanced Algorithms",
-        //     // "Machine Learning",
-        //   ],
-        //   "6th Semester": [
-        //     // "Artificial Intelligence",
-        //     // "IoT",
-        //     // "Robotics",
-        //     // "Blockchain",
-        //   ],
-        // },
+        3: {
+          "5th Semester": [
+            "Object Oriented Programming",
+            "Artificial Intelligence",
+            "Theory of Computation",
+            "Disaster Management",
+            "Cloud Computing Systems and Applications",
+            "Human Computer Interaction",
+            "Cryptography",
+          ],
+          "6th Semester": [
+            // "Artificial Intelligence",
+            // "IoT",
+            // "Robotics",
+            // "Blockchain",
+          ],
+        },
         // 4: {
         //   "7th Semester": [
         //     // "VLSI Design",
@@ -189,20 +194,22 @@ document.addEventListener("DOMContentLoaded", () => {
             "Understanding Human Values",
           ],
         },
-        // 3: {
-        //   "5th Semester": [
-        //     // "Deep Learning",
-        //     // "Computer Vision",
-        //     // "Natural Language Processing",
-        //     // "AI Ethics",
-        //   ],
-        //   "6th Semester": [
-        //     // "AI in Healthcare",
-        //     // "Advanced ML",
-        //     // "Mobile Computing",
-        //     // "Distributed Systems",
-        //   ],
-        // },
+        3: {
+          "5th Semester": [
+            "Digital Signal Processing",
+            "Hardware Modeling using Verilog",
+            "Machine Learning",
+            "Data Communication and Computer Networks",
+            "Disaster Management",
+            "Embedded Systems",
+          ],
+          "6th Semester": [
+            // "AI in Healthcare",
+            // "Advanced ML",
+            // "Mobile Computing",
+            // "Distributed Systems",
+          ],
+        },
         // 4: {
         //   "7th Semester": [
         //     // "Data Analytics",
@@ -260,20 +267,22 @@ document.addEventListener("DOMContentLoaded", () => {
             "Understanding Human Values",
           ],
         },
-        // 3: {
-        //   "5th Semester": [
-        //     // "Data Analytics",
-        //     // "Big Data",
-        //     // "Information Security",
-        //     // "Advanced Algorithms",
-        //   ],
-        //   "6th Semester": [
-        //     // "Machine Learning",
-        //     // "Artificial Intelligence",
-        //     // "Deep Learning",
-        //     // "Computer Vision",
-        //   ],
-        // },
+        3: {
+          "5th Semester": [
+            "Digital Signal Processing",
+            "Hardware Modeling using Verilog",
+            "Microwave Theory and Techniques",
+            "Data Communication and Computer Networks",
+            "Disaster Management",
+            "Embedded Systems",
+          ],
+          "6th Semester": [
+            // "Machine Learning",
+            // "Artificial Intelligence",
+            // "Deep Learning",
+            // "Computer Vision",
+          ],
+        },
         // 4: {
         //   "7th Semester": [
         //     // "Natural Language Processing",
@@ -333,20 +342,21 @@ document.addEventListener("DOMContentLoaded", () => {
             "Understanding Human Values",
           ],
         },
-        // 3: {
-        //   "5th Semester": [
-        //     // "Artificial Intelligence",
-        //     // "Deep Learning",
-        //     // "Computer Vision",
-        //     // "Natural Language Processing",
-        //   ],
-        //   "6th Semester": [
-        //     // "AI Ethics",
-        //     // "AI in Healthcare",
-        //     // "Advanced ML",
-        //     // "Capstone Project",
-        //   ],
-        // },
+        3: {
+          "5th Semester": [
+            "Data Communication and Computer Networks",
+            "Java Programming",
+            "Artificial Intelligence",
+            "Social Network and Mining",
+            "Disaster Management",
+            "Competitive Coding",
+          ],
+          "6th Semester": [
+            // "Information and Network Security ",
+            // "Theory of Computation",
+            // "Machine Learning",
+          ],
+        },
         // 4: {
         //   "7th Semester": [
         //     // "Advanced Topics in IT",
@@ -406,20 +416,22 @@ document.addEventListener("DOMContentLoaded", () => {
             "Understanding Human Values",
           ],
         },
-        // 3: {
-        //   "5th Semester": [
-        //     // "Software Engineering",
-        //     // "Data Mining",
-        //     // "Cloud Computing",
-        //     // "Cyber Security",
-        //   ],
-        //   "6th Semester": [
-        //     // "Blockchain",
-        //     // "Mobile Computing",
-        //     // "Distributed Systems",
-        //     // "Advanced Algorithms",
-        //   ],
-        // },
+        3: {
+          "5th Semester": [
+            "Java Programming",
+            "Machine Learning",
+            "Software Engineering",
+            "Social Network and Mining",
+            "Disaster Management",
+            "Competitive Coding",
+          ],
+          "6th Semester": [
+            // "Blockchain",
+            // "Mobile Computing",
+            // "Distributed Systems",
+            // "Advanced Algorithms",
+          ],
+        },
         // 4: {
         //   "7th Semester": [
         //     // "Operating Systems",
@@ -480,20 +492,22 @@ document.addEventListener("DOMContentLoaded", () => {
             "Understanding Human Values",
           ],
         },
-        // 3: {
-        //   "5th Semester": [
-        //     // "Fluid Power Engineering",
-        //     // "Refrigeration and Air Conditioning",
-        //     // "Tool Design",
-        //     // "Advanced Manufacturing Processes",
-        //   ],
-        //   "6th Semester": [
-        //     // "Computational Fluid Dynamics",
-        //     // "Composite Materials",
-        //     // "Industrial Automation",
-        //     // "Quality Management",
-        //   ],
-        // },
+        3: {
+          "5th Semester": [
+            "Machine Design",
+            "Automobile Engineering",
+            "Applied Measurement & Industrial Metrology",
+            "Artificial Intelligence in MAE",
+            "Disaster Management",
+            "Elements of CNC and Robotics Programming",
+          ],
+          "6th Semester": [
+            // "Computational Fluid Dynamics",
+            // "Composite Materials",
+            // "Industrial Automation",
+            // "Quality Management",
+          ],
+        },
         // 4: {
         //   "7th Semester": [
         //     // "Supply Chain Management",
@@ -554,20 +568,22 @@ document.addEventListener("DOMContentLoaded", () => {
             "Understanding Human Values",
           ],
         },
-        // 3: {
-        //   "5th Semester": [
-        //     // "Predictive Analytics",
-        //     // "Marketing Automation",
-        //     // "CRM Strategies",
-        //     // "Ethical Hacking",
-        //   ],
-        //   "6th Semester": [
-        //     // "Capstone Project",
-        //     // "Financial Analysis",
-        //     // "Advanced Data Mining",
-        //     // "Digital Advertising",
-        //   ],
-        // },
+        3: {
+          "5th Semester": [
+            "Machine Design",
+            "Automobile Engineering",
+            "Applied Measurement & Industrial Metrology",
+            "Artificial Intelligence in MAE",
+            "Disaster Management",
+            "Elements of CNC and Robotics Programming",
+          ],
+          "6th Semester": [
+            // "Computational Fluid Dynamics",
+            // "Composite Materials",
+            // "Industrial Automation",
+            // "Quality Management",
+          ],
+        },
         // 4: {
         //   "7th Semester": [
         //     // "Advanced Analytics",
@@ -1875,6 +1891,14 @@ function solve(input) {
       "https://drive.google.com/drive/folders/15qXoIellUeSYWs2B2pVpvXmS8Y8xmGlD?usp=drive_link",
     "Understanding Human Values":
       "https://drive.google.com/drive/folders/11kT61zI7-NJRkRsLS2cBjqhkEqGRWLW9?usp=drive_link",
+    "Java Programming":
+      "https://drive.google.com/drive/folders/1ai7C9v-FqlMxSXs4Iz29hBEtFDA1oRsQ?usp=drive_link",
+    "Social Network and Mining":
+      "https://drive.google.com/drive/folders/1CW_NcYUmSbbu3uvmgLC62GW9GyglrtyI?usp=drive_link",
+    "Competitive Coding":
+      "coming-soon.html",
+    "Disaster Management":
+      "coming-soon.html",
 
     //"subject": "link",
     // add more subjects here...
