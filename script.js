@@ -1046,12 +1046,10 @@ function solve(input) {
         </section>
 
         <section class="official-portals-strip section-animate" aria-label="Official IGDTUW Portals">
-            <div class="official-portals-header">
-                <span class="official-portals-label">
-                    <i class="fas fa-university"></i> Official IGDTUW Portals
-                </span>
-                <button type="button" id="open-portals-modal-btn" class="portals-popup-trigger">
-                    <i class="fas fa-eye"></i> Quick View <i class="fas fa-arrow-right"></i>
+            <div class="home-section-head">
+                <h3><i class="fas fa-university"></i> Official IGDTUW Portals</h3>
+                <button type="button" id="open-portals-modal-btn" class="home-section-link">
+                    Quick View <i class="fas fa-arrow-right"></i>
                 </button>
             </div>
             <div class="official-portals-grid">
@@ -1061,7 +1059,7 @@ function solve(input) {
                         <span class="portal-sponsor-name">ERP Portal</span>
                         <span class="portal-sponsor-sub">Login &amp; attendance</span>
                     </div>
-                    <span class="portal-ext-badge" aria-hidden="true"><i class="fas fa-arrow-right"></i></span>
+                    <i class="fas fa-chevron-right card-arrow" aria-hidden="true"></i>
                 </a>
                 <a href="https://www.igdtuw.ac.in/" target="_blank" rel="noopener noreferrer" class="portal-sponsor-card">
                     <div class="portal-icon-box green"><i class="fas fa-university"></i></div>
@@ -1069,7 +1067,7 @@ function solve(input) {
                         <span class="portal-sponsor-name">IGDTUW Website</span>
                         <span class="portal-sponsor-sub">Notices &amp; circulars</span>
                     </div>
-                    <span class="portal-ext-badge" aria-hidden="true"><i class="fas fa-arrow-right"></i></span>
+                    <i class="fas fa-chevron-right card-arrow" aria-hidden="true"></i>
                 </a>
                 <a href="https://examduty.igdtuw.ac.in/endterm/seat.php" target="_blank" rel="noopener noreferrer" class="portal-sponsor-card">
                     <div class="portal-icon-box amber"><i class="fas fa-chair"></i></div>
@@ -1077,7 +1075,7 @@ function solve(input) {
                         <span class="portal-sponsor-name">Exam Seat Check</span>
                         <span class="portal-sponsor-sub">Room &amp; seat plan</span>
                     </div>
-                    <span class="portal-ext-badge" aria-hidden="true"><i class="fas fa-arrow-right"></i></span>
+                    <i class="fas fa-chevron-right card-arrow" aria-hidden="true"></i>
                 </a>
             </div>
         </section>
@@ -1085,10 +1083,11 @@ function solve(input) {
         ${pinnedSectionHtml}
 
         <section class="home-toolkit-strip section-animate" aria-label="Student Toolkit">
-            <div class="home-toolkit-header">
-                <span class="home-toolkit-label">
-                    <i class="fas fa-briefcase"></i> Student Toolkit
-                </span>
+            <div class="home-section-head">
+                <h3><i class="fas fa-tools"></i> Student Toolkit</h3>
+                <button type="button" class="home-section-link home-toolkit-all" data-tool="${homeQuickPicks[0]?.id || "merge-pdf"}">
+                    All Tools <i class="fas fa-arrow-right"></i>
+                </button>
             </div>
             <div class="home-toolkit-pills">
                 ${homeQuickPicks
@@ -1098,41 +1097,6 @@ function solve(input) {
                       `<button type="button" class="home-toolkit-pill ${tool.catClass || ""}" data-tool="${tool.id}"><i class="${tool.icon}"></i> <span>${tool.name}</span>${tool.isPinned ? `<i class="fas fa-thumbtack home-pin-dot"></i>` : ""}</button>`
                   )
                   .join("")}
-                <button type="button" class="home-toolkit-pill primary" data-tool="${homeQuickPicks[0]?.id || "merge-pdf"}"><span>All Tools</span> <i class="fas fa-arrow-right"></i></button>
-            </div>
-        </section>
-
-        <section class="home-screennote-bar section-animate" aria-label="ScreenNote Chrome Extension">
-            <div class="home-screennote-left">
-                <span class="home-screennote-icon"><i class="fas fa-chalkboard-teacher"></i></span>
-                <div class="home-screennote-text">
-                    <strong>ScreenNote &mdash; Record &amp; Annotate</strong>
-                    <span>Whiteboard &amp; screen recorder extension &bull; Free on Chrome</span>
-                </div>
-            </div>
-            <div class="home-screennote-right">
-                <span class="home-screennote-divider" aria-hidden="true"></span>
-                <div class="home-screennote-actions">
-                    <a
-                      href="https://chromewebstore.google.com/detail/screennote-%E2%80%94-record-annot/hmedeanfffglpfpbhkonnidmlgjgmopp?hl=en"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="home-chrome-cta"
-                    >
-                      <svg class="chrome-emblem-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                        <circle cx="12" cy="12" r="10" fill="#fff"/>
-                        <path d="M12 2a10 10 0 0 1 8.66 5H12V2z" fill="#ea4335"/>
-                        <path d="M3.34 7A10 10 0 0 0 12 22l4.33-7.5L12 12H3.34z" fill="#34a853"/>
-                        <path d="M20.66 7H12l4.33 7.5L12 22a10 10 0 0 0 8.66-15z" fill="#fbbc05"/>
-                        <circle cx="12" cy="12" r="4.3" fill="#fff"/>
-                        <circle cx="12" cy="12" r="3.3" fill="#4285f4"/>
-                      </svg>
-                      <span>Add to Chrome</span>
-                    </a>
-                    <button type="button" id="home-screennote-details" class="home-details-pill">
-                      Details <i class="fas fa-arrow-right"></i>
-                    </button>
-                </div>
             </div>
         </section>
 
@@ -4198,8 +4162,8 @@ function solve(input) {
       } else if (gameType === "coding") {
         renderCodingGame();
       }
-    } else if (e.target.closest(".home-toolkit-pill")) {
-      const btn = e.target.closest(".home-toolkit-pill");
+    } else if (e.target.closest(".home-toolkit-pill, .home-toolkit-all")) {
+      const btn = e.target.closest(".home-toolkit-pill, .home-toolkit-all");
       const toolId = btn.dataset.tool || "merge-pdf";
       renderToolkit(toolId);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -5300,65 +5264,6 @@ function solve(input) {
     deferredInstallPrompt = null;
     if (installAppBtn) installAppBtn.style.display = "none";
   });
-
-  // --- ScreenNote Chrome Extension Delayed Popup & Details Modal ---
-  const screenNoteToast = document.getElementById("screennote-toast-popup");
-  const screenNoteToastClose = document.getElementById("screennote-toast-close");
-  const screenNoteToastMore = document.getElementById("screennote-toast-more");
-  const screenNoteModal = document.getElementById("screennote-modal");
-
-  const openScreenNoteModal = () => {
-    if (!screenNoteModal) return;
-    screenNoteModal.classList.add("open");
-    document.body.style.overflow = "hidden";
-  };
-
-  const closeScreenNoteModal = () => {
-    if (!screenNoteModal) return;
-    screenNoteModal.classList.remove("open");
-    document.body.style.overflow = "";
-  };
-
-  screenNoteModal?.querySelectorAll("[data-sn-close]").forEach((el) => {
-    el.addEventListener("click", closeScreenNoteModal);
-  });
-
-  document.addEventListener("click", (e) => {
-    if (e.target.closest("#home-screennote-details")) {
-      openScreenNoteModal();
-    }
-  });
-
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && screenNoteModal?.classList.contains("open")) {
-      closeScreenNoteModal();
-    }
-  });
-
-  if (screenNoteToast) {
-    const dismissScreenNoteToast = () => {
-      screenNoteToast.classList.remove("visible");
-    };
-
-    try {
-      if (!sessionStorage.getItem("igdtuw_screennote_seen")) {
-        sessionStorage.setItem("igdtuw_screennote_seen", "1");
-        setTimeout(() => {
-          screenNoteToast.classList.add("visible");
-        }, 3500);
-      }
-    } catch {
-      setTimeout(() => {
-        screenNoteToast.classList.add("visible");
-      }, 3500);
-    }
-
-    screenNoteToastClose?.addEventListener("click", dismissScreenNoteToast);
-    screenNoteToastMore?.addEventListener("click", () => {
-      dismissScreenNoteToast();
-      openScreenNoteModal();
-    });
-  }
 }); // End of DOMContentLoaded
 
 
