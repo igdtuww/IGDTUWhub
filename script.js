@@ -1906,7 +1906,7 @@ function solve(input) {
 
   const pyqLinks = {
     "Data Communication and Computer Networks":
-    "coming-soon.html",
+    "https://drive.google.com/drive/u/1/folders/1u5iLDXBdjEbZK0PuWZTU0Pz9m6lo2I9C",
     "Workshop Practice":
     "coming-soon.html",
     "Applied Mathematics":
