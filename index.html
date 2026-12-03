@@ -37,130 +37,268 @@
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
 
     <link rel="stylesheet" href="style.css" />
+    <link rel="manifest" href="manifest.json" />
+    <meta name="theme-color" content="#1e1e1e" />
     <link rel="icon" type="image/png" href="favicon.png" />
   </head>
   <body>
-    <nav class="navbar">
-      <input type="checkbox" id="menu-toggle" class="menu-toggle" />
+    <nav class="navbar" id="navbar">
+      <div class="navbar-inner">
+        <input type="checkbox" id="menu-toggle" class="menu-toggle" />
 
-      <div class="logo-menu">
-        <div class="logo">IGDTUWHub</div>
-        <label for="menu-toggle" class="menu-icon">&#9776;</label>
+        <div class="logo-menu">
+          <div class="logo" role="button" tabindex="0" aria-label="IGDTUWHub Home">
+            <img src="favicon.png" alt="IGDTUWHub Logo" class="logo-img" />
+            <span>IGDTUWHub</span>
+          </div>
+          <label for="menu-toggle" class="menu-icon" aria-label="Toggle navigation" aria-expanded="false">
+            <span class="hamburger-lines" aria-hidden="true">
+              <span></span>
+              <span></span>
+              <span></span>
+            </span>
+          </label>
+        </div>
+
+        <ul class="nav-links" id="nav-links">
+          <li><a href="#home" id="home-link" class="active">Home</a></li>
+          <li><a href="#resources" id="resources-link">Resources</a></li>
+          <li><a href="#societies" id="societies-link">Societies</a></li>
+          <li><a href="#cgpa" id="notes-link">CGPA</a></li>
+          <li><a href="#pomodoro" id="pomodoro-link">Pomodoro</a></li>
+          <li><a href="#tools" id="tools-link">Tools</a></li>
+          <li><a href="#events" id="events-link">Events</a></li>
+          <li><a href="#about" id="about-us-link">About Us</a></li>
+        </ul>
       </div>
-
-      <ul class="nav-links">
-        <li><a href="#" id="home-link">Home</a></li>
-        <li><a href="#" id="resources-link">Resources</a></li>
-        <li><a href="#" id="societies-link">Societies</a></li>
-        <li><a href="#" id="notes-link">CGPA Calculator</a></li>
-        <li><a href="#" id="pomodoro-link">Pomodoro</a></li>
-        <li><a href="#" id="events-link">Events</a></li>
-        <li><a href="#" id="about-us-link">About Us</a></li>
-      </ul>
     </nav>
 
     <main id="dynamic-content" class="container"></main>
 
-    <div
-      id="chatbot-container"
-      style="position: fixed; bottom: 20px; right: 20px; z-index: 100"
-    >
-      <div
-        id="chatbot-toggle"
-        style="
-          background-color: #4b89dc;
-          color: white;
-          border-radius: 50%;
-          width: 50px;
-          height: 50px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
-        "
-      >
-        <i class="fas fa-comment-dots" style="font-size: 1.5rem"></i>
-      </div>
-      <div
-        id="chatbot-box"
-        style="
-          display: none;
-          background-color: #1e1e1e;
-          color: white;
-          border-radius: 10px;
-          width: 300px;
-          height: 400px;
-          position: absolute;
-          bottom: 60px;
-          right: 0;
-          box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);
-          flex-direction: column;
-        "
-      >
-        <div
-          id="chatbot-header"
-          style="
-            background-color: #2a2a2a;
-            padding: 10px;
-            border-top-left-radius: 10px;
-            border-top-right-radius: 10px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-          "
-        >
-          <span>IGDTUWBot</span>
-          <i
-            class="fas fa-times"
-            id="chatbot-close"
-            style="cursor: pointer"
-          ></i>
+    <div id="chatbot-container">
+      <button id="chatbot-toggle" type="button" aria-label="Open IGDTUWBot Assistant" aria-expanded="false" title="Ask IGDTUWBot">
+        <img src="favicon.png" alt="IGDTUWHub Bot" class="chatbot-toggle-logo" />
+        <span class="chatbot-toggle-badge" aria-hidden="true"><i class="fas fa-comment-dots"></i></span>
+      </button>
+      <div id="chatbot-box" role="dialog" aria-label="IGDTUWBot Assistant">
+        <div id="chatbot-header">
+          <div class="chatbot-title">
+            <img src="favicon.png" alt="IGDTUWHub" class="chatbot-header-logo" />
+            <div class="chatbot-title-text">
+              <span class="chatbot-name">IGDTUWBot</span>
+              <span class="chatbot-subtitle"><span class="chatbot-status-dot"></span> Online &bull; Quick Guide</span>
+            </div>
+          </div>
+          <div class="chatbot-header-actions">
+            <button type="button" id="chatbot-clear" aria-label="Clear chat" title="Clear conversation">
+              <i class="fas fa-sync-alt"></i>
+            </button>
+            <button type="button" id="chatbot-close" aria-label="Close chat" title="Close">
+              <i class="fas fa-times"></i>
+            </button>
+          </div>
         </div>
-        <div
-          id="chatbot-messages"
-          style="flex: 1; padding: 10px; overflow-y: auto"
-        ></div>
-        <div
-          id="chatbot-input-container"
-          style="display: flex; padding: 10px; border-top: 1px solid #333"
-        >
+        <div id="chatbot-messages"></div>
+        <div id="chatbot-quick-chips">
+          <button type="button" class="chat-chip" data-msg="tools">Tools</button>
+          <button type="button" class="chat-chip" data-msg="college links">College Portals</button>
+          <button type="button" class="chat-chip" data-msg="resources">Resources</button>
+          <button type="button" class="chat-chip" data-msg="roadmaps">Roadmaps</button>
+          <button type="button" class="chat-chip" data-msg="cgpa">CGPA</button>
+          <button type="button" class="chat-chip" data-msg="societies">Societies</button>
+          <button type="button" class="chat-chip" data-msg="pomodoro">Pomodoro</button>
+          <button type="button" class="chat-chip" data-msg="events">Events</button>
+          <button type="button" class="chat-chip" data-msg="games">Games</button>
+        </div>
+        <div id="chatbot-input-container">
           <input
             type="text"
             id="chatbot-input"
-            placeholder="Type a message..."
-            style="
-              flex: 1;
-              padding: 8px;
-              border-radius: 5px;
-              border: none;
-              background-color: #2a2a2a;
-              color: white;
-            "
+            placeholder="Ask about notes, PYQs, CGPA, events..."
+            autocomplete="off"
           />
-          <button
-            id="chatbot-send"
-            style="
-              background-color: #4b89dc;
-              color: white;
-              border: none;
-              padding: 8px 12px;
-              border-radius: 5px;
-              cursor: pointer;
-              margin-left: 5px;
-            "
-          >
-            Send
+          <button id="chatbot-send" type="button" aria-label="Send message">
+            <i class="fas fa-paper-plane"></i>
           </button>
         </div>
       </div>
     </div>
 
-    <footer>
-      <p>&copy; 2025 IGDTUWHub. All rights reserved.</p>
+    <!-- Important IGDTUW Portals Popup Modal -->
+    <div id="college-links-modal" class="portals-modal" role="dialog" aria-modal="true" aria-labelledby="portals-modal-title">
+      <div class="portals-modal-overlay" id="portals-modal-overlay"></div>
+      <div class="portals-modal-card">
+        <div class="portals-modal-header">
+          <div class="portals-modal-title-wrap">
+            <img src="favicon.png" alt="IGDTUWHub" class="portals-modal-logo" />
+            <div>
+              <h3 id="portals-modal-title">Official IGDTUW Portals</h3>
+              <p>Quick access to essential university links</p>
+            </div>
+          </div>
+          <button type="button" id="portals-modal-close" class="portals-modal-close" aria-label="Close modal">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+
+        <div class="portals-modal-list">
+          <a href="https://igdtuw.in/IGDTUW/login" target="_blank" rel="noopener noreferrer" class="portal-modal-item">
+            <div class="portal-icon-box blue"><i class="fas fa-user-graduate"></i></div>
+            <div class="portal-item-info">
+              <span class="portal-item-title">IGDTUW ERP Portal</span>
+              <span class="portal-item-desc">Student login, attendance, registration &amp; results</span>
+            </div>
+            <span class="portal-open-pill">Open <i class="fas fa-arrow-right portal-pill-arrow"></i></span>
+          </a>
+
+          <a href="https://www.igdtuw.ac.in/" target="_blank" rel="noopener noreferrer" class="portal-modal-item">
+            <div class="portal-icon-box green"><i class="fas fa-university"></i></div>
+            <div class="portal-item-info">
+              <span class="portal-item-title">IGDTUW Main Website</span>
+              <span class="portal-item-desc">Official notices, circulars, academic updates &amp; info</span>
+            </div>
+            <span class="portal-open-pill">Open <i class="fas fa-arrow-right portal-pill-arrow"></i></span>
+          </a>
+
+          <a href="https://examduty.igdtuw.ac.in/endterm/seat.php" target="_blank" rel="noopener noreferrer" class="portal-modal-item">
+            <div class="portal-icon-box amber"><i class="fas fa-chair"></i></div>
+            <div class="portal-item-info">
+              <span class="portal-item-title">Exam Seat Checking</span>
+              <span class="portal-item-desc">Check end-term examination room &amp; seat allotment</span>
+            </div>
+            <span class="portal-open-pill">Open <i class="fas fa-arrow-right portal-pill-arrow"></i></span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- ScreenNote Chrome Extension Delayed Popup -->
+    <div id="screennote-toast-popup" class="screennote-toast-popup" role="status" aria-live="polite">
+      <button type="button" id="screennote-toast-close" class="screennote-toast-close" aria-label="Dismiss popup" title="Dismiss">
+        <i class="fas fa-times"></i>
+      </button>
+      <div class="screennote-toast-row">
+        <div class="screennote-toast-icon"><i class="fas fa-chalkboard-teacher"></i></div>
+        <div class="screennote-toast-body">
+          <span class="screennote-toast-kicker"><i class="fas fa-star"></i> Built by IGDTUWHub Creator</span>
+          <strong>ScreenNote &mdash; Record &amp; Annotate</strong>
+          <p>Free whiteboard &amp; screen recorder Chrome extension for lectures &amp; notes.</p>
+        </div>
+      </div>
+      <div class="screennote-toast-actions">
+        <a
+          href="https://chromewebstore.google.com/detail/screennote-%E2%80%94-record-annot/hmedeanfffglpfpbhkonnidmlgjgmopp?hl=en"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="screennote-toast-install"
+        >
+          <i class="fab fa-chrome"></i> Add to Chrome
+        </a>
+        <button type="button" id="screennote-toast-more" class="screennote-toast-more">Details</button>
+      </div>
+    </div>
+
+    <!-- ScreenNote Details Modal -->
+    <div id="screennote-modal" class="screennote-modal" role="dialog" aria-modal="true" aria-labelledby="screennote-modal-title">
+      <div class="screennote-modal-backdrop" data-sn-close="true"></div>
+      <div class="screennote-modal-card">
+        <button type="button" class="screennote-modal-close" data-sn-close="true" aria-label="Close ScreenNote details">
+          <i class="fas fa-times"></i>
+        </button>
+        <div class="screennote-modal-top">
+          <div class="screennote-modal-icon">
+            <i class="fas fa-chalkboard-teacher"></i>
+          </div>
+          <div>
+            <div class="screennote-promo-badges">
+              <span class="screennote-creator-pill"><i class="fas fa-star"></i> Creator Extension</span>
+              <span class="screennote-ext-pill"><i class="fab fa-chrome"></i> Free on Chrome Web Store</span>
+            </div>
+            <h3 id="screennote-modal-title">ScreenNote &mdash; Record &amp; Annotate</h3>
+          </div>
+        </div>
+        <p class="screennote-modal-desc">
+          Sketch on an interactive whiteboard, annotate any webpage or slide live, and record crisp screen walkthroughs without leaving Chrome.
+        </p>
+        <div class="screennote-modal-highlights">
+          <div class="sn-highlight-box">
+            <i class="fas fa-pen-nib"></i>
+            <strong>Whiteboard Mode</strong>
+            <span>Draw formulas, flowcharts &amp; visual notes</span>
+          </div>
+          <div class="sn-highlight-box">
+            <i class="fas fa-video"></i>
+            <strong>1-Click Recording</strong>
+            <span>Record tab, window, or screen tutorials</span>
+          </div>
+          <div class="sn-highlight-box">
+            <i class="fas fa-highlighter"></i>
+            <strong>Live Annotations</strong>
+            <span>Highlight &amp; draw directly over PDFs or web pages</span>
+          </div>
+        </div>
+        <div class="screennote-modal-actions">
+          <a
+            href="https://chromewebstore.google.com/detail/screennote-%E2%80%94-record-annot/hmedeanfffglpfpbhkonnidmlgjgmopp?hl=en"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="screennote-cta-btn"
+          >
+            <i class="fab fa-chrome"></i> Add to Chrome &mdash; Free
+          </a>
+          <button type="button" class="screennote-dismiss-btn" data-sn-close="true">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <footer class="site-footer">
+      <div class="footer-inner container">
+        <div class="footer-brand">
+          <div class="footer-brand-row">
+            <img src="favicon.png" alt="IGDTUWHub" class="footer-logo-img" />
+            <span class="footer-brand-name">IGDTUWHub</span>
+          </div>
+          <p>Centralized academic, career, and productivity portal built by students for the IGDTUW community.</p>
+        </div>
+
+        <div class="footer-columns">
+          <div class="footer-col">
+            <h4>Academics</h4>
+            <a href="#home" data-nav="home-link">Home</a>
+            <a href="#resources" data-nav="resources-link">Notes &amp; PYQs</a>
+            <a href="#cgpa" data-nav="notes-link">CGPA Calculator</a>
+            <a href="#tools" data-nav="tools-link">Student Toolkit</a>
+            <a href="#roadmaps" data-scroll="roadmaps-section">Roadmaps</a>
+          </div>
+          <div class="footer-col">
+            <h4>Campus &amp; Focus</h4>
+            <a href="#" id="footer-portals-link">Official Portals</a>
+            <a href="#societies" data-nav="societies-link">Societies</a>
+            <a href="#pomodoro" data-nav="pomodoro-link">Pomodoro Timer</a>
+            <a href="#events" data-nav="events-link">Event Calendar</a>
+            <a href="#about" data-nav="about-us-link">About &amp; Feedback</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom container">
+        <p>&copy; 2025 IGDTUWHub. Made for IGDTUW students.</p>
+        <div class="footer-bottom-actions">
+          <button type="button" id="install-app-btn" class="install-app-btn" style="display: none;">
+            <i class="fas fa-download"></i> Install App
+          </button>
+          <button type="button" id="back-to-top-btn" class="back-to-top-btn" aria-label="Back to top">
+            <i class="fas fa-arrow-up"></i> Top
+          </button>
+        </div>
+      </div>
     </footer>
+    <script src="toolkit.js"></script>
     <script src="script.js"></script>
   </body>
 </html>

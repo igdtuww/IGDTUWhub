@@ -1,0 +1,19 @@
+{
+  "name": "IGDTUWHub - Academic & Productivity Portal",
+  "short_name": "IGDTUWHub",
+  "description": "Centralized academic resources, PYQs, CGPA calculator, career roadmaps, Pomodoro focus timer, and campus calendar for IGDTUW students.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#121212",
+  "theme_color": "#1e1e1e",
+  "icons": [
+    {
+      "src": "./favicon.png",
+      "sizes": "751x735",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

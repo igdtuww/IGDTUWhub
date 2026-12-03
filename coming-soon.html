@@ -4,12 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Coming Soon | IGDTUWHub</title>
-    <!-- Use same font as main site -->
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
-    <!-- FontAwesome for Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
+    <link rel="manifest" href="manifest.json" />
+    <meta name="theme-color" content="#1e1e1e" />
     <link rel="icon" type="image/png" href="favicon.png" />
-    
+
     <style>
         * {
             box-sizing: border-box;
@@ -19,167 +19,296 @@
 
         body {
             background-color: #121212;
-            color: #e0e0e0;
+            color: #e8e8e8;
             font-family: 'Poppins', sans-serif;
-            height: 100vh;
+            min-height: 100vh;
             display: flex;
-            justify-content: center;
+            flex-direction: column;
+        }
+
+        /* Minimal Top Bar */
+        .top-bar {
+            background-color: #1e1e1e;
+            border-bottom: 1px solid #2f2f2f;
+            padding: 0.9rem 1.5rem;
+        }
+
+        .top-bar-inner {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
             align-items: center;
-            overflow: hidden;
-            position: relative;
+            justify-content: space-between;
         }
 
-        /* Ambient Background Glow */
-        body::before {
-            content: '';
-            position: absolute;
-            top: -10%;
-            left: -10%;
-            width: 40%;
-            height: 40%;
-            background: radial-gradient(circle, rgba(75, 137, 220, 0.2) 0%, transparent 70%);
-            border-radius: 50%;
-            z-index: -1;
-        }
-        body::after {
-            content: '';
-            position: absolute;
-            bottom: -10%;
-            right: -10%;
-            width: 40%;
-            height: 40%;
-            background: radial-gradient(circle, rgba(214, 51, 132, 0.2) 0%, transparent 70%);
-            border-radius: 50%;
-            z-index: -1;
+        .brand-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.65rem;
+            text-decoration: none;
+            color: #fff;
+            font-weight: 700;
+            font-size: 1.35rem;
+            letter-spacing: 0.4px;
         }
 
-        .container {
-            text-align: center;
-            background: rgba(30, 30, 30, 0.6); /* Glass effect */
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            padding: 3rem;
-            border-radius: 20px;
-            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        .brand-link img {
+            width: 30px;
+            height: 30px;
+            border-radius: 6px;
+            object-fit: cover;
+        }
+
+        .top-home-link {
+            color: #a0a0a0;
+            text-decoration: none;
+            font-size: 0.9rem;
+            font-weight: 500;
+            padding: 0.4rem 0.85rem;
+            border-radius: 6px;
+            border: 1px solid #2f2f2f;
+            transition: all 0.2s ease;
+        }
+
+        .top-home-link:hover {
+            color: #fff;
+            border-color: #4b89dc;
+            background-color: rgba(75, 137, 220, 0.12);
+        }
+
+        /* Center Card */
+        .page-main {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem 1rem;
+        }
+
+        .soon-card {
+            background-color: #1e1e1e;
+            border: 1px solid #2f2f2f;
+            border-radius: 14px;
+            padding: 2.75rem 2.25rem;
             max-width: 500px;
-            width: 90%;
-            animation: float 6s ease-in-out infinite;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+            position: relative;
+            overflow: hidden;
+            animation: cardFadeIn 0.35s ease-out;
         }
 
-        @keyframes float {
-            0% { transform: translateY(0px); }
-            50% { transform: translateY(-10px); }
-            100% { transform: translateY(0px); }
+        .soon-card::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: linear-gradient(90deg, #4b89dc, #d63384);
         }
 
-        .icon-container {
-            font-size: 4rem;
-            margin-bottom: 1.5rem;
+        @keyframes cardFadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .icon-badge {
+            width: 72px;
+            height: 72px;
+            margin: 0 auto 1.25rem auto;
+            border-radius: 14px;
+            background-color: #252525;
+            border: 1px solid #353535;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            color: #4b89dc;
+        }
+
+        .status-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            font-size: 0.78rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.7px;
             color: #ffc107;
-            animation: spin 3s infinite linear; /* Slow spin for gear */
-            display: inline-block;
-        }
-
-        /* Use pulse for other icons if you change it */
-        @keyframes spin { 
-            100% { transform: rotate(360deg); } 
+            background-color: rgba(255, 193, 7, 0.12);
+            border: 1px solid rgba(255, 193, 7, 0.25);
+            padding: 0.25rem 0.75rem;
+            border-radius: 6px;
+            margin-bottom: 1rem;
         }
 
         h1 {
-            font-size: 2.5rem;
-            margin-bottom: 0.5rem;
-            background: linear-gradient(90deg, #4b89dc, #d63384);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
+            font-size: 2rem;
             font-weight: 700;
+            color: #fff;
+            margin-bottom: 0.65rem;
         }
 
-        p {
-            font-size: 1.1rem;
+        .soon-desc {
+            font-size: 0.98rem;
             color: #a0a0a0;
-            margin-bottom: 2.5rem;
-            line-height: 1.6;
+            line-height: 1.65;
+            margin-bottom: 1.75rem;
+        }
+
+        .soon-info-box {
+            background-color: #252525;
+            border: 1px solid #323232;
+            border-radius: 10px;
+            padding: 0.9rem 1rem;
+            margin-bottom: 1.75rem;
+            font-size: 0.86rem;
+            color: #b8b8b8;
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            text-align: left;
+        }
+
+        .soon-info-box i {
+            color: #4b89dc;
+            font-size: 1.1rem;
+            flex-shrink: 0;
         }
 
         .buttons {
             display: flex;
-            gap: 1rem;
+            gap: 0.75rem;
             justify-content: center;
+            flex-wrap: wrap;
         }
 
         .btn {
-            padding: 0.8rem 2rem;
-            border-radius: 50px;
+            flex: 1;
+            min-width: 140px;
+            padding: 0.8rem 1.25rem;
+            border-radius: 8px;
             text-decoration: none;
+            font-family: inherit;
             font-weight: 600;
-            transition: all 0.3s ease;
+            font-size: 0.94rem;
             cursor: pointer;
-            border: none;
-            font-size: 1rem;
-            display: flex;
+            border: 1px solid transparent;
+            display: inline-flex;
             align-items: center;
-            gap: 8px;
+            justify-content: center;
+            gap: 0.5rem;
+            transition: all 0.2s ease;
         }
 
         .btn-primary {
             background-color: #4b89dc;
-            color: white;
-            box-shadow: 0 4px 15px rgba(75, 137, 220, 0.4);
+            color: #fff;
         }
 
         .btn-primary:hover {
             background-color: #386ba1;
-            transform: translateY(-2px);
         }
 
         .btn-secondary {
-            background-color: transparent;
-            border: 2px solid #333;
-            color: #e0e0e0;
+            background-color: #2a2a2a;
+            border-color: #3a3a3a;
+            color: #e8e8e8;
         }
 
         .btn-secondary:hover {
-            border-color: #e0e0e0;
-            background-color: rgba(255,255,255,0.05);
+            border-color: #4b89dc;
+            background-color: #323232;
         }
 
+        .contribute-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            margin-top: 1.4rem;
+            color: #4b89dc;
+            text-decoration: none;
+            font-size: 0.86rem;
+            font-weight: 500;
+        }
+
+        .contribute-link:hover {
+            text-decoration: underline;
+            color: #7eb2ff;
+        }
+
+        @media (max-width: 480px) {
+            .soon-card {
+                padding: 2rem 1.35rem;
+            }
+            h1 {
+                font-size: 1.65rem;
+            }
+            .buttons {
+                flex-direction: column;
+            }
+            .btn {
+                width: 100%;
+            }
+        }
     </style>
 </head>
 <body>
-
-    <div class="container">
-        <div class="icon-container">
-            <i class="fas fa-cog"></i>
-        </div>
-        <h1>Work in Progress</h1>
-        <p>We are currently gathering resources for this subject.</p>
-        
-        <div class="buttons">
-            <!-- This button uses JS to intelligently close tab or go back -->
-            <button onclick="handleBack()" class="btn btn-primary">
-                <i class="fas fa-arrow-left"></i> Go Back
-            </button>
-            
-            <!-- Optional Home Link -->
-            <a href="index.html" class="btn btn-secondary">
-                <i class="fas fa-home"></i> Home
+    <header class="top-bar">
+        <div class="top-bar-inner">
+            <a href="index.html" class="brand-link">
+                <img src="favicon.png" alt="IGDTUWHub Logo" />
+                <span>IGDTUWHub</span>
+            </a>
+            <a href="index.html" class="top-home-link">
+                <i class="fas fa-arrow-left"></i> Back to Portal
             </a>
         </div>
-    </div>
+    </header>
+
+    <main class="page-main">
+        <div class="soon-card">
+            <div class="icon-badge">
+                <i class="fas fa-folder-open"></i>
+            </div>
+            <div class="status-tag">
+                <i class="fas fa-clock"></i> Work in Progress
+            </div>
+            <h1>Resources Coming Soon</h1>
+            <p class="soon-desc">
+                We are currently gathering and verifying notes and PYQs for this subject so you get reliable study material.
+            </p>
+
+            <div class="soon-info-box">
+                <i class="fas fa-lightbulb"></i>
+                <span>Have notes or question papers for this subject? Share them with us via the Feedback form on IGDTUWHub!</span>
+            </div>
+
+            <div class="buttons">
+                <button onclick="handleBack()" class="btn btn-primary">
+                    <i class="fas fa-arrow-left"></i> Go Back
+                </button>
+                <a href="index.html#resources" class="btn btn-secondary">
+                    <i class="fas fa-book"></i> All Resources
+                </a>
+            </div>
+
+            <a href="index.html#about" class="contribute-link">
+                <i class="fas fa-paper-plane"></i> Contribute material or request a subject
+            </a>
+        </div>
+    </main>
 
     <script>
         function handleBack() {
-            // Check if the page was opened in a new tab (which usually has no history)
             if (window.history.length <= 1) {
-                // Try to close the tab
                 window.close();
-                
-                // Fallback message if browser blocks window.close()
                 setTimeout(() => {
-                    alert("This page was opened in a new tab. You can simply close this tab to return to the app.");
-                }, 500);
+                    window.location.href = "index.html#resources";
+                }, 300);
             } else {
-                // If there is history, go back normally
                 window.history.back();
             }
         }

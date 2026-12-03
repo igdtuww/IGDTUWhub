@@ -1,7 +1,130 @@
 document.addEventListener("DOMContentLoaded", () => {
   const dynamicContent = document.getElementById("dynamic-content");
+  const navbar = document.getElementById("navbar");
+  const menuToggle = document.getElementById("menu-toggle");
+  const menuIcon = document.querySelector(".menu-icon");
   const navLinks = document.querySelectorAll(".nav-links a");
   const logo = document.querySelector(".logo");
+
+  const DEFAULT_TITLE = document.title;
+  const setActiveNav = (activeId) => {
+    document.title = DEFAULT_TITLE;
+    navLinks.forEach((link) => {
+      link.classList.toggle("active", link.id === activeId);
+    });
+  };
+
+  const escapeHtml = (str = "") =>
+    String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  const getPinnedSubjects = () => {
+    try {
+      return JSON.parse(localStorage.getItem("igdtuw_pinned_subjects") || "[]");
+    } catch {
+      return [];
+    }
+  };
+
+  const isSubjectPinned = (subject, branch, year, semester) => {
+    return getPinnedSubjects().some(
+      (item) =>
+        item.subject === subject &&
+        item.branch === (branch || "") &&
+        String(item.year) === String(year || "") &&
+        item.semester === (semester || "")
+    );
+  };
+
+  const togglePinSubject = (entry) => {
+    const pinned = getPinnedSubjects();
+    const idx = pinned.findIndex(
+      (item) =>
+        item.subject === entry.subject &&
+        item.branch === (entry.branch || "") &&
+        String(item.year) === String(entry.year || "") &&
+        item.semester === (entry.semester || "")
+    );
+    let nowPinned = false;
+    if (idx >= 0) {
+      pinned.splice(idx, 1);
+    } else {
+      pinned.unshift({
+        subject: entry.subject,
+        branch: entry.branch || "",
+        year: entry.year || "",
+        semester: entry.semester || "",
+      });
+      nowPinned = true;
+    }
+    localStorage.setItem("igdtuw_pinned_subjects", JSON.stringify(pinned));
+    return nowPinned;
+  };
+
+  const closeMobileMenu = () => {
+    if (menuToggle && menuToggle.checked) {
+      menuToggle.checked = false;
+      menuIcon?.setAttribute("aria-expanded", "false");
+    }
+  };
+
+  menuToggle?.addEventListener("change", () => {
+    menuIcon?.setAttribute("aria-expanded", menuToggle.checked ? "true" : "false");
+  });
+
+  window.addEventListener("scroll", () => {
+    if (navbar) {
+      navbar.classList.toggle("scrolled", window.scrollY > 12);
+    }
+  }, { passive: true });
+
+  document.addEventListener("click", (e) => {
+    if (menuToggle?.checked && navbar && !navbar.contains(e.target)) {
+      closeMobileMenu();
+    }
+  });
+
+  // Footer navigation & scroll links
+  document.querySelectorAll(".footer-col a[data-nav]").forEach((link) => {
+    link.addEventListener("click", (e) => {
+      e.preventDefault();
+      const targetId = link.dataset.nav;
+      const navEl = document.getElementById(targetId);
+      if (navEl) {
+        navEl.click();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    });
+  });
+
+  document.querySelectorAll(".footer-col a[data-scroll]").forEach((link) => {
+    link.addEventListener("click", (e) => {
+      e.preventDefault();
+      const sectionId = link.dataset.scroll;
+      renderHome();
+      setTimeout(() => {
+        document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 150);
+    });
+  });
+
+  document.getElementById("back-to-top-btn")?.addEventListener("click", () => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+
+  if (logo) {
+    logo.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        renderHome();
+        closeMobileMenu();
+      }
+    });
+  }
 
   // Data for branches and subjects
   const branches = {
@@ -856,12 +979,56 @@ function solve(input) {
 
   // --- Render Home Function (Full Version) ---
   const renderHome = (addToHistory = true) => {
+    setActiveNav("home-link");
     if (addToHistory) {
       history.pushState({ page: "home" }, "", "#home");
     }
 
+    const pinnedSubjects = getPinnedSubjects();
+    const pinnedSectionHtml = pinnedSubjects.length
+      ? `
+        <section class="pinned-section section-animate" id="home-pinned-section">
+            <div class="pinned-header-row">
+                <h3><i class="fas fa-thumbtack" style="color: var(--accent-blue);"></i> Pinned Subjects</h3>
+                <span style="font-size: 0.82rem; color: var(--text-secondary);">Quick access to your bookmarked notes &amp; PYQs</span>
+            </div>
+            <div class="pinned-grid">
+                ${pinnedSubjects
+                  .map(
+                    (item, idx) => `
+                    <div class="pinned-card" data-pin-idx="${idx}">
+                        <div class="pinned-card-text">
+                            <span class="pinned-card-title">${escapeHtml(item.subject)}</span>
+                            <span class="pinned-card-meta">${escapeHtml(
+                              item.branch ? `${branches[item.branch]?.name || item.branch.toUpperCase()} • ${item.semester}` : "Saved Subject"
+                            )}</span>
+                        </div>
+                        <button type="button" class="pinned-remove-btn" data-unpin-idx="${idx}" title="Unpin subject" aria-label="Unpin ${escapeHtml(item.subject)}">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                `
+                  )
+                  .join("")}
+            </div>
+        </section>
+      `
+      : "";
+
+    const homeQuickPicks =
+      typeof window.getHomeToolkitQuickPicks === "function"
+        ? window.getHomeToolkitQuickPicks(6)
+        : [
+            { id: "merge-pdf", name: "Merge PDF", icon: "fas fa-object-group", catClass: "cat-pdf" },
+            { id: "compress-pdf", name: "Compress PDF", icon: "fas fa-compress-arrows-alt", catClass: "cat-pdf" },
+            { id: "compress-image", name: "Compress Image", icon: "fas fa-compress", catClass: "cat-image" },
+            { id: "image-to-pdf", name: "Image to PDF", icon: "fas fa-images", catClass: "cat-image" },
+            { id: "qr-generator", name: "QR Generator", icon: "fas fa-qrcode", catClass: "cat-utility" },
+            { id: "zip-creator", name: "ZIP Creator", icon: "fas fa-file-archive", catClass: "cat-utility" },
+          ];
+
     dynamicContent.innerHTML = `
-        <section class="welcome-section">
+        <section class="welcome-section section-animate">
             <div class="welcome-content">
                 <h1>Welcome to <br> IGDTUWHub</h1>
                 <p>The ultimate resource hub for collegians.<br>Explore notes, roadmaps, and much more!</p>
@@ -878,34 +1045,144 @@ function solve(input) {
             </div>
         </section>
 
-        <section class="branches-section section">
+        <section class="official-portals-strip section-animate" aria-label="Official IGDTUW Portals">
+            <div class="official-portals-header">
+                <span class="official-portals-label">
+                    <i class="fas fa-university"></i> Official IGDTUW Portals
+                </span>
+                <button type="button" id="open-portals-modal-btn" class="portals-popup-trigger">
+                    <i class="fas fa-eye"></i> Quick View <i class="fas fa-arrow-right"></i>
+                </button>
+            </div>
+            <div class="official-portals-grid">
+                <a href="https://igdtuw.in/IGDTUW/login" target="_blank" rel="noopener noreferrer" class="portal-sponsor-card">
+                    <div class="portal-icon-box blue"><i class="fas fa-user-graduate"></i></div>
+                    <div class="portal-sponsor-info">
+                        <span class="portal-sponsor-name">ERP Portal</span>
+                        <span class="portal-sponsor-sub">Login &amp; attendance</span>
+                    </div>
+                    <span class="portal-ext-badge" aria-hidden="true"><i class="fas fa-arrow-right"></i></span>
+                </a>
+                <a href="https://www.igdtuw.ac.in/" target="_blank" rel="noopener noreferrer" class="portal-sponsor-card">
+                    <div class="portal-icon-box green"><i class="fas fa-university"></i></div>
+                    <div class="portal-sponsor-info">
+                        <span class="portal-sponsor-name">IGDTUW Website</span>
+                        <span class="portal-sponsor-sub">Notices &amp; circulars</span>
+                    </div>
+                    <span class="portal-ext-badge" aria-hidden="true"><i class="fas fa-arrow-right"></i></span>
+                </a>
+                <a href="https://examduty.igdtuw.ac.in/endterm/seat.php" target="_blank" rel="noopener noreferrer" class="portal-sponsor-card">
+                    <div class="portal-icon-box amber"><i class="fas fa-chair"></i></div>
+                    <div class="portal-sponsor-info">
+                        <span class="portal-sponsor-name">Exam Seat Check</span>
+                        <span class="portal-sponsor-sub">Room &amp; seat plan</span>
+                    </div>
+                    <span class="portal-ext-badge" aria-hidden="true"><i class="fas fa-arrow-right"></i></span>
+                </a>
+            </div>
+        </section>
+
+        ${pinnedSectionHtml}
+
+        <section class="home-toolkit-strip section-animate" aria-label="Student Toolkit">
+            <div class="home-toolkit-header">
+                <span class="home-toolkit-label">
+                    <i class="fas fa-briefcase"></i> Student Toolkit
+                </span>
+            </div>
+            <div class="home-toolkit-pills">
+                ${homeQuickPicks
+                  .slice(0, 5)
+                  .map(
+                    (tool) =>
+                      `<button type="button" class="home-toolkit-pill ${tool.catClass || ""}" data-tool="${tool.id}"><i class="${tool.icon}"></i> <span>${tool.name}</span>${tool.isPinned ? `<i class="fas fa-thumbtack home-pin-dot"></i>` : ""}</button>`
+                  )
+                  .join("")}
+                <button type="button" class="home-toolkit-pill primary" data-tool="${homeQuickPicks[0]?.id || "merge-pdf"}"><span>All Tools</span> <i class="fas fa-arrow-right"></i></button>
+            </div>
+        </section>
+
+        <section class="home-screennote-bar section-animate" aria-label="ScreenNote Chrome Extension">
+            <div class="home-screennote-left">
+                <span class="home-screennote-icon"><i class="fas fa-chalkboard-teacher"></i></span>
+                <div class="home-screennote-text">
+                    <strong>ScreenNote &mdash; Record &amp; Annotate</strong>
+                    <span>Whiteboard &amp; screen recorder extension &bull; Free on Chrome</span>
+                </div>
+            </div>
+            <div class="home-screennote-right">
+                <span class="home-screennote-divider" aria-hidden="true"></span>
+                <div class="home-screennote-actions">
+                    <a
+                      href="https://chromewebstore.google.com/detail/screennote-%E2%80%94-record-annot/hmedeanfffglpfpbhkonnidmlgjgmopp?hl=en"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="home-chrome-cta"
+                    >
+                      <svg class="chrome-emblem-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" fill="#fff"/>
+                        <path d="M12 2a10 10 0 0 1 8.66 5H12V2z" fill="#ea4335"/>
+                        <path d="M3.34 7A10 10 0 0 0 12 22l4.33-7.5L12 12H3.34z" fill="#34a853"/>
+                        <path d="M20.66 7H12l4.33 7.5L12 22a10 10 0 0 0 8.66-15z" fill="#fbbc05"/>
+                        <circle cx="12" cy="12" r="4.3" fill="#fff"/>
+                        <circle cx="12" cy="12" r="3.3" fill="#4285f4"/>
+                      </svg>
+                      <span>Add to Chrome</span>
+                    </a>
+                    <button type="button" id="home-screennote-details" class="home-details-pill">
+                      Details <i class="fas fa-arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <section class="branches-section section section-animate">
             <h2>Resources by Branch</h2>
+            <p class="section-subtitle">Select your branch to access semester-wise notes, syllabus, and previous year question papers.</p>
             <div class="branches-container">
                 ${Object.keys(branches)
-                  .map(
-                    (key) => `
+                  .map((key) => {
+                    const yearCount = Object.keys(branches[key].years).length;
+                    return `
                     <div class="branch-card" data-branch="${key}">
-                        <i class="${branches[key].icon}"></i>
-                        <span>${branches[key].name}</span>
+                        <div class="branch-icon-wrap">
+                            <i class="${branches[key].icon}"></i>
+                        </div>
+                        <div class="branch-card-info">
+                            <span class="branch-title">${branches[key].name}</span>
+                            <span class="branch-sub">${yearCount} Years &bull; Notes &amp; PYQs</span>
+                        </div>
+                        <i class="fas fa-chevron-right card-arrow"></i>
                     </div>
-                `
-                  )
+                `;
+                  })
                   .join("")}
             </div>
         </section>
 
-        <section class="section" id="roadmaps-section">
+        <section class="section section-animate" id="roadmaps-section">
             <h2>Career Roadmaps</h2>
-            <p style="text-align:center; color:#a0a0a0; margin-bottom:1.5rem;">
-                Scroll sideways to explore career paths. Click to view the PDF guide.
+            <p class="section-subtitle">
+                Explore curated tech career paths and click any card to open the step-by-step guide.
             </p>
-            <div class="roadmap-container">
+            <div class="roadmap-nav-controls">
+                <button type="button" class="slider-arrow-btn" id="roadmap-prev" aria-label="Scroll roadmaps left">
+                    <i class="fas fa-chevron-left"></i>
+                </button>
+                <button type="button" class="slider-arrow-btn" id="roadmap-next" aria-label="Scroll roadmaps right">
+                    <i class="fas fa-chevron-right"></i>
+                </button>
+            </div>
+            <div class="roadmap-container" id="roadmap-slider">
                 ${Object.keys(roadmapData)
                   .map(
                     (key) => `
                     <div class="roadmap-card" data-roadmap="${key}">
-                        <i class="${roadmapData[key].icon}"></i>
+                        <div class="roadmap-icon-circle">
+                            <i class="${roadmapData[key].icon}"></i>
+                        </div>
                         <h3>${roadmapData[key].title}</h3>
+                        <span class="roadmap-cta">Open Guide <i class="fas fa-external-link-alt" style="font-size:0.72rem; margin-left:4px;"></i></span>
                     </div>
                 `
                   )
@@ -913,9 +1190,9 @@ function solve(input) {
             </div>
         </section>
 
-        <section class="bottom-sections section">
+        <section class="bottom-sections section section-animate">
             <div class="games-section card">
-                <h2>Games</h2>
+                <h2><i class="fas fa-gamepad" style="color: var(--accent-blue);"></i> Study Break Games</h2>
                 <div class="games-container">
                     <div class="game-card" data-game="tic-tac-toe">
                         <i class="fas fa-times-circle"></i>
@@ -935,21 +1212,58 @@ function solve(input) {
                     </div>
                     <div class="game-card" data-game="coding">
                         <i class="fas fa-code"></i>
-                        <span>Mini Coding Games</span>
+                        <span>Mini Coding</span>
                     </div>
                 </div>
             </div>
             <div class="quick-notes-section card">
-                <h2>Quick Notes</h2>
-                <textarea id="notes-area" placeholder="Write your notes here..."></textarea>
+                <h2><i class="fas fa-sticky-note" style="color: var(--accent-amber);"></i> Quick Notes</h2>
+                <textarea id="notes-area" placeholder="Jot down quick formulas, reminders, or ideas..."></textarea>
                 <div class="notes-buttons">
-                    <button id="save-note-btn">Save Note</button>
-                    <button id="save-pdf-btn">Save as PDF</button>
+                    <button id="save-note-btn"><i class="fas fa-bookmark"></i> Save Note</button>
+                    <button id="save-pdf-btn"><i class="fas fa-file-pdf"></i> Export PDF</button>
                 </div>
                 <div id="saved-notes-container"></div>
             </div>
         </section>
     `;
+
+    document.getElementById("open-portals-modal-btn")?.addEventListener("click", () => {
+      openPortalsModal();
+    });
+
+    const roadmapSlider = document.getElementById("roadmap-slider");
+    document.getElementById("roadmap-prev")?.addEventListener("click", () => {
+      roadmapSlider?.scrollBy({ left: -300, behavior: "smooth" });
+    });
+    document.getElementById("roadmap-next")?.addEventListener("click", () => {
+      roadmapSlider?.scrollBy({ left: 300, behavior: "smooth" });
+    });
+
+    document.querySelectorAll(".pinned-card").forEach((card) => {
+      card.addEventListener("click", (e) => {
+        if (e.target.closest(".pinned-remove-btn")) return;
+        const idx = parseInt(card.dataset.pinIdx, 10);
+        const item = getPinnedSubjects()[idx];
+        if (item) {
+          renderSubjectOptions(item.subject, item.branch, item.year, item.semester);
+        }
+      });
+    });
+
+    document.querySelectorAll(".pinned-remove-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const idx = parseInt(btn.dataset.unpinIdx, 10);
+        const pinned = getPinnedSubjects();
+        if (pinned[idx]) {
+          pinned.splice(idx, 1);
+          localStorage.setItem("igdtuw_pinned_subjects", JSON.stringify(pinned));
+          renderHome(false);
+        }
+      });
+    });
+
     loadNotes();
   };
   const renderRoadmapDetails = (roadmapKey) => {
@@ -1008,16 +1322,26 @@ function solve(input) {
 
   // Function to render the CGPA calculator
   const renderPerformance = (addToHistory = true) => {
+    setActiveNav("notes-link");
     if (addToHistory) {
       history.pushState({ page: "cgpa" }, "", "#cgpa");
     }
-    // ... leave the rest of the function exactly as it is ...
     dynamicContent.innerHTML = `
-                    <section class="performance-section section">
+                    <section class="performance-section section section-animate">
                         <h2>CGPA Calculator</h2>
+                        <p class="section-subtitle">Calculate your semester SGPA using the official IGDTUW 10-point grading scale.</p>
+                        <div class="grade-scale-bar" aria-label="IGDTUW Grading Scale">
+                            <span class="grade-scale-chip"><strong>93+</strong> A+ (10)</span>
+                            <span class="grade-scale-chip"><strong>85+</strong> A (9)</span>
+                            <span class="grade-scale-chip"><strong>77+</strong> B+ (8)</span>
+                            <span class="grade-scale-chip"><strong>69+</strong> B (7)</span>
+                            <span class="grade-scale-chip"><strong>61+</strong> C+ (6)</span>
+                            <span class="grade-scale-chip"><strong>53+</strong> C (5)</span>
+                            <span class="grade-scale-chip"><strong>45+</strong> D (4)</span>
+                        </div>
                         <div class="table-container card">
                             <div id="semester-selector-container">
-                                <label for="semester-select">Select Semester:</label>
+                                <label for="semester-select"><i class="fas fa-graduation-cap" style="color:var(--accent-blue); margin-right:6px;"></i> Select Semester:</label>
                                 <select id="semester-select"></select>
                             </div>
                             <table id="cgpa-table">
@@ -1026,34 +1350,37 @@ function solve(input) {
                                         <th>Subject</th>
                                         <th>Credits</th>
                                         <th>Expected Marks</th>
+                                        <th>Grade</th>
                                         <th></th>
                                     </tr>
                                 </thead>
                                 <tbody id="subjects-table-body">
                                 </tbody>
                             </table>
-                            <button id="add-subject-btn" class="add-subject-btn">Add Subject</button>
-                            <button id="calculate-btn" class="calculate-btn">Calculate CGPA</button>
-                            <button id="save-subjects-btn" class="add-subject-btn">Save This Semester's Subjects</button>
+                            <div class="calc-actions-grid">
+                                <button id="add-subject-btn" class="add-subject-btn"><i class="fas fa-plus"></i> Add Subject</button>
+                                <button id="save-subjects-btn" class="add-subject-btn"><i class="fas fa-save"></i> Save Semester</button>
+                                <button id="clear-subjects-btn" class="add-subject-btn"><i class="fas fa-eraser"></i> Clear</button>
+                                <button id="calculate-btn" class="calculate-btn"><i class="fas fa-calculator"></i> Calculate CGPA</button>
+                            </div>
+                            <div id="cgpa-save-status"></div>
                         </div>
                         <div id="cgpa-result"></div>
                     </section>
-<section class="target-cgpa-section section">
+                    <section class="target-cgpa-section section section-animate">
                         <h2>Advanced Target Calculator 🎯</h2>
+                        <p class="section-subtitle">
+                            Enter your known SGPAs below to calculate what average SGPA you need in the remaining semesters.
+                        </p>
                         <div class="card">
-                            <p style="color:#a0a0a0; margin-bottom: 1.5rem; text-align: center;">
-                                Enter your known SGPAs below. We will calculate what you need in the remaining semesters to hit your goal.
-                            </p>
-
-                            <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; justify-content: center;">
-                                <div style="flex: 1; min-width: 200px;">
-                                    <label style="display:block; color:#a0a0a0; font-size: 0.9rem; margin-bottom: 5px;">Target Overall CGPA</label>
-                                    <input type="number" id="target-cgpa-input" placeholder="e.g. 8.5" step="0.01" min="0" max="10"
-                                           style="width: 100%; padding: 10px; background: #2a2a2a; border: 1px solid #444; color: white; border-radius: 5px;">
+                            <div class="target-top-row">
+                                <div class="target-field-group">
+                                    <label for="target-cgpa-input">Target Overall CGPA</label>
+                                    <input type="number" id="target-cgpa-input" class="target-input-field" placeholder="e.g. 8.5" step="0.01" min="0" max="10">
                                 </div>
-                                <div style="flex: 1; min-width: 200px;">
-                                    <label style="display:block; color:#a0a0a0; font-size: 0.9rem; margin-bottom: 5px;">Achieve this by end of:</label>
-                                    <select id="target-horizon" style="width: 100%; padding: 10px; background: #2a2a2a; border: 1px solid #444; color: white; border-radius: 5px;">
+                                <div class="target-field-group">
+                                    <label for="target-horizon">Achieve this by end of</label>
+                                    <select id="target-horizon" class="target-input-field">
                                         <option value="2">Semester 2</option>
                                         <option value="3">Semester 3</option>
                                         <option value="4">Semester 4</option>
@@ -1065,33 +1392,28 @@ function solve(input) {
                                 </div>
                             </div>
 
-                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-bottom: 1.5rem;">
+                            <div class="sem-grades-grid">
                                 ${Array(8)
                                   .fill()
                                   .map(
                                     (_, i) => `
                                     <div class="sem-input-group">
-                                        <label style="font-size: 0.8rem; color: #4b89dc;">Sem ${
-                                          i + 1
-                                        }</label>
-                                        <input type="number" class="sem-grade-input" id="sem-grade-${
-                                          i + 1
-                                        }" placeholder="SGPA" min="0" max="10" step="0.01"
-                                        style="width: 100%; padding: 8px; background: #1e1e1e; border: 1px solid #333; color: white; border-radius: 5px;">
+                                        <label for="sem-grade-${i + 1}">Sem ${i + 1}</label>
+                                        <input type="number" class="sem-grade-input" id="sem-grade-${i + 1}" placeholder="SGPA" min="0" max="10" step="0.01">
                                     </div>
                                 `
                                   )
                                   .join("")}
                             </div>
                             
-                            <button id="calc-advanced-target-btn" class="calculate-btn">Calculate Required Grades</button>
+                            <button id="calc-advanced-target-btn" class="calculate-btn"><i class="fas fa-bullseye"></i> Calculate Required Grades</button>
                             
-                            <div id="advanced-target-result" style="margin-top: 1.5rem; text-align: center; font-size: 1.2rem; min-height: 2rem; padding: 10px; line-height: 1.6;"></div>
+                            <div id="advanced-target-result"></div>
                         </div>
                     </section>
                 `;
     setupCalculator();
-    setupTargetCgpaCalculator(); // ADD THIS LINE
+    setupTargetCgpaCalculator();
   };
 
   const setupTargetCgpaCalculator = () => {
@@ -1105,7 +1427,7 @@ function solve(input) {
       const horizonSem = parseInt(horizonSelect.value); // When do they want to achieve it?
 
       if (isNaN(targetCgpa) || targetCgpa < 0 || targetCgpa > 10) {
-        resultDiv.innerHTML = `<span style="color:#ffc107">Please enter a valid Target CGPA (0-10).</span>`;
+        resultDiv.innerHTML = `<div class="calc-status-banner warning">Please enter a valid Target CGPA between 0 and 10.</div>`;
         return;
       }
 
@@ -1113,70 +1435,53 @@ function solve(input) {
       let filledCount = 0;
       let emptyCount = 0;
 
-      // Loop through ONLY the semesters included in the horizon
-      // (e.g., if Horizon is Sem 2, we only look at inputs 1 and 2)
       for (let i = 1; i <= horizonSem; i++) {
         const input = document.getElementById(`sem-grade-${i}`);
         const val = parseFloat(input.value);
 
         if (!isNaN(val)) {
-          // This semester is done
           currentSum += val;
           filledCount++;
         } else {
-          // This semester is future
           emptyCount++;
         }
       }
 
       if (emptyCount === 0) {
-        // User filled all boxes for the selected horizon
         const actualCgpa = currentSum / filledCount;
-        let msg = "";
         if (actualCgpa >= targetCgpa) {
-          msg = `<span style="color:#198754">Congrats! You have already achieved it. Your CGPA is ${actualCgpa.toFixed(
-            2
-          )}.</span>`;
+          resultDiv.innerHTML = `<div class="calc-status-banner success">Congrats! You already achieved your target. Current CGPA: <strong>${actualCgpa.toFixed(2)}</strong></div>`;
         } else {
-          msg = `<span style="color:#d63384">All semesters in this range are completed. Your final CGPA is ${actualCgpa.toFixed(
-            2
-          )} (Target missed).</span>`;
+          resultDiv.innerHTML = `<div class="calc-status-banner danger">All semesters in this horizon are filled. Final CGPA: <strong>${actualCgpa.toFixed(2)}</strong> (Target missed).</div>`;
         }
-        resultDiv.innerHTML = msg;
         return;
       }
 
-      // THE FORMULA:
-      // (Target * TotalSems) - (Sum of Current Sems) = (Total Points Needed from Remaining)
-      // Required Average = Total Points Needed / Empty Slots
       const totalPointsNeeded = targetCgpa * horizonSem;
       const remainingPointsNeeded = totalPointsNeeded - currentSum;
       const requiredAverage = remainingPointsNeeded / emptyCount;
 
       if (requiredAverage > 10) {
         resultDiv.innerHTML = `
-            You need to average <span style="color:#d63384; font-weight:bold; font-size:1.4rem;">${requiredAverage.toFixed(
-              2
-            )}</span> 
-            over the next ${emptyCount} semester(s).<br>
-            <span style="font-size: 0.9rem; color: #a0a0a0;">(This is mathematically impossible 😢. Try lowering your target or extending the horizon.)</span>`;
+            <div class="calc-status-banner danger">
+                You would need an average of <strong>${requiredAverage.toFixed(2)} SGPA</strong> over the next ${emptyCount} semester(s), which exceeds 10.0. Try lowering your target or extending the semester horizon.
+            </div>`;
       } else if (requiredAverage <= 0) {
         resultDiv.innerHTML = `
-            You are already comfortably above your target!<br>
-            Even with 0 SGPA in the next ${emptyCount} semester(s), you'd hit the goal. (But keep studying! 😉)`;
+            <div class="calc-status-banner success">
+                You are already above your target! Even with 0 SGPA in the next ${emptyCount} semester(s), you stay above <strong>${targetCgpa}</strong>.
+            </div>`;
       } else {
         resultDiv.innerHTML = `
-            To reach <span style="color:white">${targetCgpa}</span> by the end of Semester ${horizonSem}:<br>
-            You need to average <span style="color:#4b89dc; font-weight:bold; font-size:1.5rem;">${requiredAverage.toFixed(
-              2
-            )} SGPA</span>
-            in the remaining ${emptyCount} semester(s).
-        `;
+            <div class="calc-status-banner info">
+                To reach <strong>${targetCgpa}</strong> by Semester ${horizonSem}, aim for an average of <strong>${requiredAverage.toFixed(2)} SGPA</strong> across your remaining ${emptyCount} semester(s).
+            </div>`;
       }
     });
   };
 
   const renderAboutUs = (addToHistory = true) => {
+    setActiveNav("about-us-link");
     // 1. History Logic
     if (addToHistory) {
       history.pushState({ page: "about" }, "", "#about");
@@ -1184,78 +1489,110 @@ function solve(input) {
 
     // 2. The Content
     dynamicContent.innerHTML = `
-        <section class="about-us-section section">
-            <h2>About This Website</h2>
-            <div class="card" style="margin-bottom: 2rem;">
-                <p>IGDTUWHub is a community-driven platform designed by students for students of Indira Gandhi Delhi Technical University for Women. Our mission is to provide a centralized hub for all academic resources, making college life easier and more collaborative. Here, you can find a vast collection of notes, previous year's question papers (PYQs), and other study materials submitted and shared by your peers. We believe in the power of shared knowledge to help every student succeed. ✨</p>
-                <p>This platform also features a CGPA calculator to help you track your academic performance, fun games to take a break from studying, and a personal notes section to save your quick thoughts and ideas. We are constantly working to improve and add new features to support the IGDTUW community.</p>
+        <section class="about-us-section section section-animate">
+            <h2>About IGDTUWHub</h2>
+            <div class="card" style="margin-bottom: 2.5rem;">
+                <p style="margin-top:0;">IGDTUWHub is a community-driven platform designed by students for students of Indira Gandhi Delhi Technical University for Women. Our mission is to provide a centralized hub for all academic resources, making college life easier and more collaborative. Here, you can find a vast collection of notes, previous year's question papers (PYQs), and other study materials submitted and shared by your peers. We believe in the power of shared knowledge to help every student succeed. ✨</p>
+                <p style="margin-bottom:0; color:var(--text-secondary);">This platform also features a CGPA calculator to help you track your academic performance, focus tools like Pomodoro, campus event calendars, fun games to take a break from studying, and a personal quick notes section.</p>
             </div>
             
-            <h2>Meet Our Team Members</h2>
+            <h2>Meet Our Team</h2>
+            <p class="section-subtitle">The students behind IGDTUWHub.</p>
             <div class="profiles-container">
                 <div class="profile-card">
-                    <img src="https://res.cloudinary.com/dafpfjkjb/image/upload/WhatsApp_Image_2025-09-25_at_19_35_13_dc8c4c19-photoaidcom-cropped_v6qffi.png" alt="Manvi Sinha" style="width: 100px; height: 100px; margin-bottom: 0.1rem; object-fit: cover;"> 
-                    <h3>Manvi</h3>
-                    <p>Hi, I’m Manvi Sinha , a curious mind who enjoys learning, building, and designing innovative solutions. I’m passionate about Web Development, ML, AI and Designing, and love tackling challenges with creativity. I believe in growing by sharing ideas and exploring new perspectives through storytelling and collaboration.</p>
-                    <p><strong>Branch:</strong> IT (2028)</p>
+                    <img class="profile-avatar" src="https://res.cloudinary.com/dafpfjkjb/image/upload/WhatsApp_Image_2025-09-25_at_19_35_13_dc8c4c19-photoaidcom-cropped_v6qffi.png" alt="Manvi Sinha"> 
+                    <h3>Manvi Sinha</h3>
+                    <span class="profile-branch-pill">IT &bull; Batch 2028</span>
+                    <p>Hi, I’m Manvi Sinha, a curious mind who enjoys learning, building, and designing innovative solutions. I’m passionate about Web Development, ML, AI and Designing, and love tackling challenges with creativity.</p>
                     <div class="social-links">
-                        <a href="https://www.linkedin.com/in/manviiiisinhhh/" target="_blank"><i class="fab fa-linkedin"></i></a>
-                        <a href="https://www.instagram.com/manvisinhha/" target="_blank"><i class="fab fa-instagram"></i></a>
+                        <a href="https://www.linkedin.com/in/manviiiisinhhh/" target="_blank" aria-label="Manvi LinkedIn"><i class="fab fa-linkedin-in"></i></a>
+                        <a href="https://www.instagram.com/manvisinhha/" target="_blank" aria-label="Manvi Instagram"><i class="fab fa-instagram"></i></a>
                     </div>
                 </div>
 
                 <div class="profile-card">
-                    <img src="https://res.cloudinary.com/dafpfjkjb/image/upload/WhatsApp_Image_2025-09-25_at_19_49_34_6b47c50a-photoaidcom-cropped_txdve2.png" alt="Arni Goyal" style="width: 100px; height: 100px; margin-bottom: 0.1rem; object-fit: cover;"> 
-                    <h3>Arni</h3>
-                    <p>Hi, I’m Arni Goyal, driven by a love for learning, exploring and tackling challenges in creative ways. I enjoy sharing ideas and growing alongside others. My interest lies in AI, ML and DL. Beyond technology, I’m passionate about Kathak, which inspires my creativity and adds a unique rhythm to my journey.</p>
-                    <p><strong>Branch:</strong> IT (2028)</p>
+                    <img class="profile-avatar" src="https://res.cloudinary.com/dafpfjkjb/image/upload/WhatsApp_Image_2025-09-25_at_19_49_34_6b47c50a-photoaidcom-cropped_txdve2.png" alt="Arni Goyal"> 
+                    <h3>Arni Goyal</h3>
+                    <span class="profile-branch-pill">IT &bull; Batch 2028</span>
+                    <p>Hi, I’m Arni Goyal, driven by a love for learning, exploring and tackling challenges in creative ways. My interest lies in AI, ML and DL. Beyond technology, I’m passionate about Kathak, which inspires my creativity.</p>
                     <div class="social-links">
-                        <a href="https://www.linkedin.com/in/arni-goyal-b2639b321/" target="_blank"><i class="fab fa-linkedin"></i></a>
-                        <a href="https://www.instagram.com/arni_1408/" target="_blank"><i class="fab fa-instagram"></i></a>
+                        <a href="https://www.linkedin.com/in/arni-goyal-b2639b321/" target="_blank" aria-label="Arni LinkedIn"><i class="fab fa-linkedin-in"></i></a>
+                        <a href="https://www.instagram.com/arni_1408/" target="_blank" aria-label="Arni Instagram"><i class="fab fa-instagram"></i></a>
                     </div>
                 </div>
 
                 <div class="profile-card">
-                    <img src="https://res.cloudinary.com/dafpfjkjb/image/upload/WhatsApp_Image_2025-09-25_at_19_58_37_49cc5e42-photoaidcom-cropped_hmnibt.png" alt="Divya Yadav" style="width: 100px; height: 100px; margin-bottom: 0.1rem; object-fit: cover;">  
-                    <h3>Divya</h3>
-                    <p>Hi, I’m Divya Yadav! I’m passionate about Artificial Intelligence and Web Development, with a constant drive to learn and take on new challenges. I enjoy finding creative ways to solve problems and believe in growing through both technical skills and personal creativity.</p>
-                    <p><strong>Branch:</strong> IT (2028)</p>
+                    <img class="profile-avatar" src="https://res.cloudinary.com/dafpfjkjb/image/upload/WhatsApp_Image_2025-09-25_at_19_58_37_49cc5e42-photoaidcom-cropped_hmnibt.png" alt="Divya Yadav">  
+                    <h3>Divya Yadav</h3>
+                    <span class="profile-branch-pill">IT &bull; Batch 2028</span>
+                    <p>Hi, I’m Divya Yadav! I’m passionate about Artificial Intelligence and Web Development, with a constant drive to learn and take on new challenges through both technical skills and personal creativity.</p>
                     <div class="social-links">
-                        <a href="https://www.linkedin.com/in/divya-yadav-3b7592322/" target="_blank"><i class="fab fa-linkedin"></i></a>
-                        <a href="https://www.instagram.com/divy.ayadav482/" target="_blank"><i class="fab fa-instagram"></i></a>
+                        <a href="https://www.linkedin.com/in/divya-yadav-3b7592322/" target="_blank" aria-label="Divya LinkedIn"><i class="fab fa-linkedin-in"></i></a>
+                        <a href="https://www.instagram.com/divy.ayadav482/" target="_blank" aria-label="Divya Instagram"><i class="fab fa-instagram"></i></a>
                     </div>
                 </div>
             </div>
 
             <div class="feedback-section">
                 <h3 class="feedback-title">Feedback Form</h3>
-                <p style="text-align: center; color: #a0a0a0; margin-bottom: 2rem; font-size: 1rem;">We would love to hear from you!</p>
+                <p style="text-align: center; color: var(--text-secondary); margin: 0 0 1.5rem 0; font-size: 0.94rem;">Have suggestions, bugs to report, or notes to share? We would love to hear from you!</p>
                 
                 <form id="feedback-form-ajax" action="https://formspree.io/f/mangjylp" method="POST" class="custom-feedback-form">
-                    
+                    <input type="hidden" id="feedback-topic" name="topic" value="General Feedback">
+
+                    <div class="form-group">
+                        <label>Topic</label>
+                        <div class="feedback-topic-pills" id="feedback-topic-pills">
+                            <button type="button" class="topic-pill active" data-topic="General Feedback">General</button>
+                            <button type="button" class="topic-pill" data-topic="Share Notes / PYQs">Share Notes / PYQs</button>
+                            <button type="button" class="topic-pill" data-topic="Bug Report">Report Bug</button>
+                            <button type="button" class="topic-pill" data-topic="Feature Idea">Feature Idea</button>
+                        </div>
+                    </div>
+
                     <div class="form-group">
                         <label for="name">Name</label>
                         <input type="text" id="name" name="name" placeholder="Your name" required>
                     </div>
                     
                     <div class="form-group">
-                        <label for="email">Email <span style="font-size:0.8rem; color:#666;">(Optional)</span></label>
+                        <label for="email">Email <span style="font-size:0.8rem; color:var(--text-muted);">(Optional)</span></label>
                         <input type="email" id="email" name="email" placeholder="your.email@example.com"> 
                     </div>
 
                     <div class="form-group">
                         <label for="message">Message</label>
-                        <textarea id="message" name="message" placeholder="Tell me about your project..." rows="3" required></textarea>
+                        <textarea id="message" name="message" placeholder="Share your feedback, drive link, or suggestions..." rows="4" maxlength="500" required></textarea>
+                        <div class="textarea-meta-row">
+                            <span>Your message goes directly to the IGDTUWHub team.</span>
+                            <span id="message-char-count">0 / 500</span>
+                        </div>
                     </div>
                     
                     <button type="submit" class="submit-feedback-btn">
-                        <i class="fas fa-paper-plane" style="margin-right: 8px;"></i> Send Message
+                        <i class="fas fa-paper-plane"></i> Send Message
                     </button>
-                    <p id="form-status" style="text-align: center; margin-top: 15px; font-weight: 500; color: #e0e0e0;"></p>
+                    <div id="form-status" class="form-status-box"></div>
                 </form>
             </div>
         </section>
     `;
+
+    // Topic pill selection & live character count
+    const topicInput = document.getElementById("feedback-topic");
+    document.querySelectorAll("#feedback-topic-pills .topic-pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        document.querySelectorAll("#feedback-topic-pills .topic-pill").forEach((p) => p.classList.remove("active"));
+        pill.classList.add("active");
+        if (topicInput) topicInput.value = pill.dataset.topic;
+      });
+    });
+
+    const msgTextarea = document.getElementById("message");
+    const charCountEl = document.getElementById("message-char-count");
+    msgTextarea?.addEventListener("input", () => {
+      if (charCountEl) charCountEl.textContent = `${msgTextarea.value.length} / 500`;
+    });
 
     // 3. AJAX Submission Logic
     const form = document.getElementById("feedback-form-ajax");
@@ -1264,10 +1601,12 @@ function solve(input) {
     if (form) {
       form.addEventListener("submit", function (ev) {
         ev.preventDefault();
-        const btn = form.querySelector("button");
+        const btn = form.querySelector("button[type='submit']");
         const originalText = btn.innerHTML;
-        btn.innerHTML = "Sending...";
+        btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Sending...`;
         btn.disabled = true;
+        status.className = "form-status-box";
+        status.textContent = "";
 
         const data = new FormData(form);
         fetch(form.action, {
@@ -1277,24 +1616,22 @@ function solve(input) {
         })
           .then((response) => {
             if (response.ok) {
-              alert("Message sent successfully!");
               form.reset();
-              status.innerHTML = "Thanks for helping us improve IGDTUWHub!";
-              status.style.color = "#a855f7"; // Purple accent
+              if (charCountEl) charCountEl.textContent = "0 / 500";
+              status.textContent = "Message sent! Thanks for helping improve IGDTUWHub.";
+              status.className = "form-status-box success";
             } else {
-              response.json().then((data) => {
-                if (Object.hasOwn(data, "errors")) {
-                  alert(
-                    data["errors"].map((error) => error["message"]).join(", ")
-                  );
-                } else {
-                  alert("Oops! There was a problem submitting your form");
-                }
+              response.json().then((respData) => {
+                status.textContent = Object.hasOwn(respData, "errors")
+                  ? respData["errors"].map((error) => error["message"]).join(", ")
+                  : "Oops! There was a problem submitting your form.";
+                status.className = "form-status-box error";
               });
             }
           })
-          .catch((error) => {
-            alert("Oops! There was a network problem.");
+          .catch(() => {
+            status.textContent = "Network problem — please check your connection and try again.";
+            status.className = "form-status-box error";
           })
           .finally(() => {
             btn.innerHTML = originalText;
@@ -1306,6 +1643,7 @@ function solve(input) {
 
   // --- Render Event Calendar (With Delete Option & Fixed PDF) ---
   const renderEventCalendar = (addToHistory = true) => {
+    setActiveNav("events-link");
     if (addToHistory) {
       history.pushState({ page: "events" }, "", "#events");
     }
@@ -1331,12 +1669,10 @@ function solve(input) {
     const deleteCustomEvent = (dateStr, index) => {
       const events = getCustomEvents();
       if (events[dateStr]) {
-        events[dateStr].splice(index, 1); // Remove the item at index
-        // If array is empty, delete the date key entirely to clean up
+        events[dateStr].splice(index, 1);
         if (events[dateStr].length === 0) delete events[dateStr];
 
         localStorage.setItem("igdtuw_custom_events", JSON.stringify(events));
-        // Re-render to show changes immediately
         renderCalendar(currentMonth, currentYear);
       }
     };
@@ -1358,6 +1694,8 @@ function solve(input) {
         calendarHtml += "<div></div>";
       }
 
+      const dayEventsMap = {};
+
       for (let i = 1; i <= daysInMonth; i++) {
         const isToday =
           i === today.getDate() &&
@@ -1367,7 +1705,7 @@ function solve(input) {
         const holidayObj = monthHolidays.find(
           (h) => parseInt(h.split("-")[0]) === i
         );
-        let eventName = holidayObj ? holidayObj.split("-")[1] : "";
+        let eventName = holidayObj ? holidayObj.split("-").slice(1).join("-").trim() : "";
 
         const dateKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(
           i
@@ -1375,18 +1713,16 @@ function solve(input) {
         const myEvents = customEvents[dateKey] || [];
 
         const allEvents = [];
-        if (eventName) allEvents.push(eventName);
-        if (myEvents.length > 0) allEvents.push(...myEvents);
+        if (eventName) allEvents.push({ label: eventName, type: "Official" });
+        myEvents.forEach((evt) => allEvents.push({ label: evt, type: "Personal" }));
 
+        dayEventsMap[i] = allEvents;
         const hasEvent = allEvents.length > 0;
 
         calendarHtml += `
             <div class="day ${isToday ? "today" : ""} ${
           hasEvent ? "has-event" : ""
-        }" 
-                 onclick="alert('${
-                   hasEvent ? "Events: " + allEvents.join(", ") : "No events"
-                 }')">
+        }" data-day="${i}">
                 <span class="day-number">${i}</span>
                 ${hasEvent ? `<div class="event-dot"></div>` : ""}
             </div>`;
@@ -1395,7 +1731,8 @@ function solve(input) {
       document.getElementById(
         "current-month-year"
       ).textContent = `${monthName} ${year}`;
-      document.getElementById("calendar-grid").innerHTML = `
+      const gridEl = document.getElementById("calendar-grid");
+      gridEl.innerHTML = `
         <div class="day header">Sun</div>
         <div class="day header">Mon</div>
         <div class="day header">Tue</div>
@@ -1406,62 +1743,76 @@ function solve(input) {
         ${calendarHtml}
       `;
 
+      const detailPanel = document.getElementById("selected-day-panel");
+      if (detailPanel) {
+        detailPanel.innerHTML = `<i class="fas fa-calendar-day" style="color:var(--accent-blue); margin-right:6px;"></i> Click any date above to view its events.`;
+      }
+
+      gridEl.querySelectorAll(".day[data-day]").forEach((dayEl) => {
+        dayEl.addEventListener("click", () => {
+          gridEl.querySelectorAll(".day.selected-day").forEach((el) => el.classList.remove("selected-day"));
+          dayEl.classList.add("selected-day");
+          const dayNum = parseInt(dayEl.dataset.day, 10);
+          const items = dayEventsMap[dayNum] || [];
+          const formattedDate = `${dayNum} ${monthName} ${year}`;
+          if (items.length === 0) {
+            detailPanel.innerHTML = `<strong>${formattedDate}:</strong> No events scheduled.`;
+          } else {
+            detailPanel.innerHTML = `<strong>${formattedDate}:</strong> ` +
+              items.map((it) => `<span style="color:${it.type === "Official" ? "var(--accent-amber)" : "#8ab8ff"}; font-weight:500;">${it.label}</span> (${it.type})`).join(" &bull; ");
+          }
+        });
+      });
+
       renderUpcomingEventsList(month, year, monthHolidays);
     };
 
     const renderUpcomingEventsList = (month, year, officialHolidays) => {
       const listContainer = document.getElementById("event-list-container");
       const customEvents = getCustomEvents();
-      let listHtml = `<ul class="question-list">`;
+      let listItems = "";
 
-      // 1. Official Holidays (No delete button)
       officialHolidays.forEach((h) => {
-        listHtml += `<li><span style="color:#ffc107; font-weight:bold;">${
+        listItems += `<li><span style="color:#ffc107; font-weight:600;">${
           h.split("-")[0]
         } ${new Date(year, month).toLocaleString("default", {
           month: "short",
-        })}:</span> ${h.split("-")[1]} (Official)</li>`;
+        })}:</span> ${h.split("-").slice(1).join("-").trim()} <span style="color:var(--text-muted); font-size:0.8rem;">(Official)</span></li>`;
       });
 
-      // 2. Personal Events (WITH DELETE BUTTON)
       Object.keys(customEvents).forEach((dateKey) => {
         const [eYear, eMonth, eDay] = dateKey.split("-");
-        // Check if event belongs to current view (Year & Month)
         if (parseInt(eYear) === year && parseInt(eMonth) === month + 1) {
           customEvents[dateKey].forEach((evt, index) => {
-            listHtml += `
+            listItems += `
                         <li style="display: flex; justify-content: space-between; align-items: center;">
                             <span>
-                                <span style="color:#4b89dc; font-weight:bold;">${eDay} ${new Date(
+                                <span style="color:#5d9cff; font-weight:600;">${eDay} ${new Date(
               year,
               month
             ).toLocaleString("default", { month: "short" })}:</span> 
-                                ${evt} (Personal)
+                                ${evt} <span style="color:var(--text-muted); font-size:0.8rem;">(Personal)</span>
                             </span>
                             <i class="fas fa-trash delete-event-btn" 
                                data-date="${dateKey}" 
                                data-index="${index}" 
-                               style="color: #d63384; cursor: pointer; margin-left: 10px;"
+                               style="color: #ec5fa5; cursor: pointer; margin-left: 10px;"
                                title="Remove Event"></i>
                         </li>`;
           });
         }
       });
 
-      listHtml += `</ul>`;
-      if (
-        officialHolidays.length === 0 &&
-        Object.keys(customEvents).length === 0
-      ) {
-        listHtml =
-          "<p style='text-align:center; color:#777;'>No events for this month.</p>";
+      if (!listItems) {
+        listContainer.innerHTML =
+          "<p style='text-align:center; color:var(--text-muted); margin:1rem 0 0 0;'>No events for this month.</p>";
+      } else {
+        listContainer.innerHTML = `<ul class="question-list">${listItems}</ul>`;
       }
-      listContainer.innerHTML = listHtml;
 
-      // Attach Delete Listeners after rendering HTML
       document.querySelectorAll(".delete-event-btn").forEach((btn) => {
         btn.addEventListener("click", (e) => {
-          e.stopPropagation(); // Prevent list item click if any
+          e.stopPropagation();
           const dDate = e.target.dataset.date;
           const dIndex = e.target.dataset.index;
           if (confirm("Are you sure you want to remove this event?")) {
@@ -1472,47 +1823,52 @@ function solve(input) {
     };
 
     dynamicContent.innerHTML = `
-        <section class="events-section section">
+        <section class="events-section section section-animate">
             <h2>Event Calendar</h2>
+            <p class="section-subtitle">Stay on top of IGDTUW academic dates, fests, and your personal reminders.</p>
             <div class="dashboard-grid">
                 <div class="card">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1rem;">
-                        <button id="prev-month-btn" class="option-button" style="padding: 0.5rem 1rem;"> &lt; </button>
-                        <h3 id="current-month-year" style="margin:0;"></h3>
-                        <button id="next-month-btn" class="option-button" style="padding: 0.5rem 1rem;"> &gt; </button>
+                    <div class="calendar-header-bar">
+                        <button id="prev-month-btn" class="calendar-nav-btn" aria-label="Previous month"><i class="fas fa-chevron-left"></i></button>
+                        <h3 id="current-month-year"></h3>
+                        <button id="next-month-btn" class="calendar-nav-btn" aria-label="Next month"><i class="fas fa-chevron-right"></i></button>
                     </div>
                     <div class="calendar-grid" id="calendar-grid"></div>
+                    <div id="selected-day-panel" class="selected-day-panel"></div>
                 </div>
 
                 <div class="card">
-                    <h3>Quick Links</h3>
+                    <h3 style="margin-top:0;">Quick Links</h3>
                     
                     <button id="academic-cal-btn" class="academic-cal-btn">
                         <i class="fas fa-file-pdf"></i> View Academic Calendar
                     </button>
                     
-                    <div id="pdf-viewer-container" style="display: none; margin-top: 1rem; border-top: 1px solid #444; padding-top: 1rem;">
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
-                            <span style="color: #e0e0e0; font-weight: bold;">Academic Calendar</span>
-                            <button id="close-pdf-btn" style="background: #d63384; color: white; border: none; padding: 2px 10px; border-radius: 4px; cursor: pointer;">Close</button>
+                    <div id="pdf-viewer-container" style="display: none; margin-top: 1rem; border-top: 1px solid var(--border-subtle); padding-top: 1rem;">
+                        <div style="display: flex; justify-content: space-between; align-items:center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.65rem;">
+                            <span style="color: #fff; font-weight: 600;">IGDTUW Academic Calendar</span>
+                            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                <a href="./IGDTUWHUB_Calendar.pdf" target="_blank" rel="noopener noreferrer" class="note-mini-btn save" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.35rem;">
+                                    <i class="fas fa-external-link-alt"></i> Open PDF
+                                </a>
+                                <button id="close-pdf-btn" class="remove-note-btn">Close</button>
+                            </div>
                         </div>
-                        <iframe id="pdf-frame" src="" width="100%" height="400px" style="border: 1px solid #444; border-radius: 5px; background: white;"></iframe>
+                        <iframe id="pdf-frame" src="" width="100%" height="440px" style="border: 1px solid var(--border-subtle); border-radius: 8px; background: #181818;"></iframe>
                     </div>
 
-                    <hr style="border: 0; border-top: 1px solid #333; margin: 2rem 0;">
+                    <hr style="border: 0; border-top: 1px solid var(--border-subtle); margin: 1.75rem 0;">
 
-                    <h3>Add New Event</h3>
-                    <div style="display: flex; flex-direction: column; gap: 1rem;">
-                        <input type="date" id="date-picker" value="${
+                    <h3 style="margin-top:0;">Add New Event</h3>
+                    <div class="event-form-stack">
+                        <input type="date" id="date-picker" class="event-input" value="${
                           today.toISOString().split("T")[0]
-                        }" 
-                               style="padding: 10px; background: #2a2a2a; border: 1px solid #444; color: white; border-radius: 5px;">
-                        <input type="text" id="event-name-input" placeholder="Event Name (e.g., Exam, Fest)" 
-                               style="padding: 10px; background: #2a2a2a; border: 1px solid #444; color: white; border-radius: 5px;">
-                        <button id="add-event-btn" class="add-subject-btn">Add Event</button>
+                        }">
+                        <input type="text" id="event-name-input" class="event-input" placeholder="Event Name (e.g., Exam, Fest)">
+                        <button id="add-event-btn" class="calculate-btn"><i class="fas fa-plus"></i> Add Event</button>
                     </div>
                     
-                    <h3 style="margin-top: 2rem;">Events this Month</h3>
+                    <h3 style="margin-top: 1.75rem; margin-bottom: 0.5rem;">Events this Month</h3>
                     <div id="event-list-container"></div>
                 </div>
             </div>
@@ -1538,22 +1894,18 @@ function solve(input) {
       renderCalendar(currentMonth, currentYear);
     });
 
-    // --- PDF VIEWER LOGIC (Fixed with Google Docs Viewer) ---
+    // --- PDF VIEWER LOGIC (Local IGDTUWHUB_Calendar.pdf) ---
     document
       .getElementById("academic-cal-btn")
       .addEventListener("click", () => {
         const container = document.getElementById("pdf-viewer-container");
         const frame = document.getElementById("pdf-frame");
-        // Use Google Docs Viewer for reliable embedding
-        const rawPdfUrl =
-          "https://www.igdtuw.ac.in/IGDTUW/uploads/837966111.pdf";
-        const embedUrl = `https://docs.google.com/gview?url=${rawPdfUrl}&embedded=true`;
+        const localPdfUrl = "./IGDTUWHUB_Calendar.pdf";
 
         if (container.style.display === "none") {
           container.style.display = "block";
-          // Only set source if not already set (prevents reloading)
-          if (frame.src !== embedUrl) {
-            frame.src = embedUrl;
+          if (!frame.getAttribute("src")) {
+            frame.setAttribute("src", localPdfUrl);
           }
         } else {
           container.style.display = "none";
@@ -1588,50 +1940,216 @@ function solve(input) {
 
     renderCalendar(currentMonth, currentYear);
   };
+  const searchAllSubjects = (query) => {
+    const term = query.toLowerCase().trim();
+    if (term.length < 2) return [];
+    const results = [];
+    Object.keys(branches).forEach((branchId) => {
+      const branch = branches[branchId];
+      Object.keys(branch.years).forEach((year) => {
+        Object.keys(branch.years[year]).forEach((semester) => {
+          branch.years[year][semester].forEach((subject) => {
+            if (subject.toLowerCase().includes(term)) {
+              results.push({
+                subject,
+                branchId,
+                branchName: branch.name,
+                year,
+                semester,
+              });
+            }
+          });
+        });
+      });
+    });
+    return results;
+  };
+
   // Function to render the resources page
   const renderResources = (addToHistory = true) => {
+    setActiveNav("resources-link");
     if (addToHistory) {
       history.pushState({ page: "resources" }, "", "#resources");
     }
-    // ... leave the rest of the function exactly as it is ...
     const savedCourses = JSON.parse(
       localStorage.getItem("igdtuw_saved_courses") || "null"
     );
     let loadCoursesButton = "";
     if (savedCourses) {
-      loadCoursesButton = `<button id="load-saved-courses-btn" class="add-subject-btn" style="margin-top: 1rem;">Load My Saved Courses</button>`;
+      loadCoursesButton = `<button id="load-saved-courses-btn" class="add-subject-btn" style="margin-top: 1rem;"><i class="fas fa-bookmark"></i> Load My Saved Courses (${savedCourses.branch?.toUpperCase()} &bull; ${savedCourses.semester})</button>`;
     }
 
+    const pinnedSubjects = getPinnedSubjects();
+    const pinnedBarHtml = pinnedSubjects.length
+      ? `
+        <div class="pinned-section" style="padding-top:0; margin-bottom:1.5rem;">
+            <div class="pinned-header-row">
+                <h3><i class="fas fa-thumbtack" style="color: var(--accent-blue);"></i> Pinned Subjects</h3>
+            </div>
+            <div class="pinned-grid">
+                ${pinnedSubjects
+                  .map(
+                    (item, idx) => `
+                    <div class="pinned-card" data-pin-idx="${idx}">
+                        <div class="pinned-card-text">
+                            <span class="pinned-card-title">${escapeHtml(item.subject)}</span>
+                            <span class="pinned-card-meta">${escapeHtml(
+                              item.branch ? `${branches[item.branch]?.name || item.branch.toUpperCase()} • ${item.semester}` : "Saved Subject"
+                            )}</span>
+                        </div>
+                        <button type="button" class="pinned-remove-btn" data-unpin-idx="${idx}" title="Unpin subject"><i class="fas fa-times"></i></button>
+                    </div>
+                `
+                  )
+                  .join("")}
+            </div>
+        </div>`
+      : "";
+
+    const homeQuickPicks =
+      typeof window.getHomeToolkitQuickPicks === "function"
+        ? window.getHomeToolkitQuickPicks(6)
+        : [
+            { id: "merge-pdf", name: "Merge PDF", icon: "fas fa-object-group", catClass: "cat-pdf" },
+            { id: "compress-pdf", name: "Compress PDF", icon: "fas fa-compress-arrows-alt", catClass: "cat-pdf" },
+            { id: "compress-image", name: "Compress Image", icon: "fas fa-compress", catClass: "cat-image" },
+            { id: "image-to-pdf", name: "Image to PDF", icon: "fas fa-images", catClass: "cat-image" },
+            { id: "qr-generator", name: "QR Generator", icon: "fas fa-qrcode", catClass: "cat-utility" },
+            { id: "zip-creator", name: "ZIP Creator", icon: "fas fa-file-archive", catClass: "cat-utility" },
+          ];
+
     dynamicContent.innerHTML = `
-                    <section class="resources-section section">
+                    <section class="resources-section section section-animate">
                         <h2>Resources by Branch</h2>
+                        <p class="section-subtitle">Search any subject across all branches or choose your department below.</p>
                         <div id="search-container">
-                            <input type="text" id="search-bar" placeholder="Search for a branch...">
+                            <div class="search-input-wrap">
+                                <i class="fas fa-search"></i>
+                                <input type="text" id="search-bar" placeholder="Search any branch or subject (e.g. Operating Systems, DBMS, CSE)...">
+                            </div>
                             ${loadCoursesButton}
                         </div>
+                        ${pinnedBarHtml}
+                        <div id="global-search-results" class="global-search-results" style="display: none;"></div>
                         <div class="branches-container" id="branches-container">
                             ${Object.keys(branches)
-                              .map(
-                                (key) => `
+                              .map((key) => {
+                                const yearCount = Object.keys(branches[key].years).length;
+                                return `
                                 <div class="branch-card" data-branch="${key}">
-                                    <i class="${branches[key].icon}"></i>
-                                    <span>${branches[key].name}</span>
+                                    <div class="branch-icon-wrap">
+                                        <i class="${branches[key].icon}"></i>
+                                    </div>
+                                    <div class="branch-card-info">
+                                        <span class="branch-title">${branches[key].name}</span>
+                                        <span class="branch-sub">${yearCount} Years &bull; Notes &amp; PYQs</span>
+                                    </div>
+                                    <i class="fas fa-chevron-right card-arrow"></i>
                                 </div>
-                            `
-                              )
+                            `;
+                              })
                               .join("")}
                         </div>
                     </section>
                 `;
-    document.getElementById("search-bar").addEventListener("keyup", (e) => {
-      const searchTerm = e.target.value.toLowerCase();
+
+    const globalResultsContainer = document.getElementById("global-search-results");
+    document.getElementById("search-bar").addEventListener("input", (e) => {
+      const searchTerm = e.target.value.toLowerCase().trim();
       const branchCards = document.querySelectorAll(".branch-card");
+      let visibleBranches = 0;
+
       branchCards.forEach((card) => {
-        const branchName = card.querySelector("span").textContent.toLowerCase();
-        if (branchName.includes(searchTerm)) {
-          card.style.display = "block";
+        const branchName = card.querySelector(".branch-title").textContent.toLowerCase();
+        const show = !searchTerm || branchName.includes(searchTerm);
+        card.style.display = show ? "flex" : "none";
+        if (show) visibleBranches++;
+      });
+
+      const subjectMatches = searchAllSubjects(searchTerm);
+      if (searchTerm.length >= 2) {
+        globalResultsContainer.style.display = "block";
+        if (subjectMatches.length > 0) {
+          globalResultsContainer.innerHTML = `
+            <h3 class="global-search-heading"><i class="fas fa-book" style="color:var(--accent-blue);"></i> Matching Subjects (${subjectMatches.length})</h3>
+            <div class="global-results-grid">
+              ${subjectMatches
+                .slice(0, 18)
+                .map((m) => {
+                  const pinned = isSubjectPinned(m.subject, m.branchId, m.year, m.semester);
+                  return `
+                    <div class="global-subject-card" data-subject="${escapeHtml(m.subject)}" data-branch="${m.branchId}" data-year="${m.year}" data-semester="${m.semester}">
+                      <div class="pinned-card-text">
+                        <span class="pinned-card-title">${escapeHtml(m.subject)}</span>
+                        <span class="subject-branch-tag">${escapeHtml(m.branchName)} &bull; ${escapeHtml(m.year)} Yr &bull; ${escapeHtml(m.semester)}</span>
+                      </div>
+                      <button type="button" class="pin-toggle-btn ${pinned ? "pinned" : ""}" data-pin-subject="${escapeHtml(m.subject)}" data-pin-branch="${m.branchId}" data-pin-year="${m.year}" data-pin-semester="${m.semester}" title="${pinned ? "Unpin" : "Pin to Home"}">
+                        <i class="fas fa-thumbtack"></i>
+                      </button>
+                    </div>
+                  `;
+                })
+                .join("")}
+            </div>
+          `;
+
+          globalResultsContainer.querySelectorAll(".global-subject-card").forEach((card) => {
+            card.addEventListener("click", (ev) => {
+              if (ev.target.closest(".pin-toggle-btn")) return;
+              renderSubjectOptions(
+                card.dataset.subject,
+                card.dataset.branch,
+                card.dataset.year,
+                card.dataset.semester
+              );
+            });
+          });
+
+          globalResultsContainer.querySelectorAll(".pin-toggle-btn").forEach((btn) => {
+            btn.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              const nowPinned = togglePinSubject({
+                subject: btn.dataset.pinSubject,
+                branch: btn.dataset.pinBranch,
+                year: btn.dataset.pinYear,
+                semester: btn.dataset.pinSemester,
+              });
+              btn.classList.toggle("pinned", nowPinned);
+              btn.title = nowPinned ? "Unpin" : "Pin to Home";
+            });
+          });
+        } else if (visibleBranches === 0) {
+          globalResultsContainer.innerHTML = `<p style="text-align:center; color:var(--text-muted); margin:1rem 0;">No branches or subjects matched "${escapeHtml(searchTerm)}".</p>`;
         } else {
-          card.style.display = "none";
+          globalResultsContainer.style.display = "none";
+          globalResultsContainer.innerHTML = "";
+        }
+      } else {
+        globalResultsContainer.style.display = "none";
+        globalResultsContainer.innerHTML = "";
+      }
+    });
+
+    document.querySelectorAll("#branches-container ~ .pinned-section, .resources-section .pinned-card").forEach((card) => {
+      card.addEventListener("click", (e) => {
+        if (e.target.closest(".pinned-remove-btn")) return;
+        const idx = parseInt(card.dataset.pinIdx, 10);
+        const item = getPinnedSubjects()[idx];
+        if (item) {
+          renderSubjectOptions(item.subject, item.branch, item.year, item.semester);
+        }
+      });
+    });
+
+    document.querySelectorAll(".resources-section .pinned-remove-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const idx = parseInt(btn.dataset.unpinIdx, 10);
+        const pinned = getPinnedSubjects();
+        if (pinned[idx]) {
+          pinned.splice(idx, 1);
+          localStorage.setItem("igdtuw_pinned_subjects", JSON.stringify(pinned));
+          renderResources(false);
         }
       });
     });
@@ -1661,6 +2179,7 @@ function solve(input) {
 
   // Function to render a specific branch's year content
   const renderBranchYears = (branchId, addToHistory = true) => {
+    setActiveNav("resources-link");
     if (addToHistory) {
       history.pushState(
         { page: "years", branchId: branchId },
@@ -1668,31 +2187,47 @@ function solve(input) {
         `#${branchId}`
       );
     }
-    // ... leave the rest of the function exactly as it is ...
     const branch = branches[branchId];
     dynamicContent.innerHTML = `
-                    <section class="years-section section">
+                    <section class="years-section section section-animate">
+                        <div class="breadcrumb-bar">
+                            <span class="breadcrumb-link" id="bc-resources">Resources</span>
+                            <i class="fas fa-chevron-right breadcrumb-sep"></i>
+                            <span class="breadcrumb-current">${branch.name}</span>
+                        </div>
                         <h2>${branch.name} - Select Year</h2>
-                        <div class="years-container" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.5rem; margin-top: 2rem;">
+                        <div class="years-container">
                             ${Object.keys(branch.years)
-                              .map(
-                                (year) => `
+                              .map((year) => {
+                                const semCount = Object.keys(branch.years[year]).length;
+                                return `
                                 <div class="year-card" data-branch="${branchId}" data-year="${year}">
-                                    <span>${year} Year</span>
+                                    <div class="branch-icon-wrap" style="background:rgba(75,137,220,0.14); color:var(--accent-blue);">
+                                        <i class="fas fa-layer-group"></i>
+                                    </div>
+                                    <div class="card-meta-info">
+                                        <span>${year} Year</span>
+                                        <span class="card-sub-hint">${semCount} Semesters</span>
+                                    </div>
+                                    <i class="fas fa-chevron-right card-arrow"></i>
                                 </div>
-                            `
-                              )
+                            `;
+                              })
                               .join("")}
                         </div>
-                         <button class="game-back-btn" id="back-to-branches-btn">Back to Branches</button>
+                        <div class="action-row">
+                            <button class="game-back-btn" id="back-to-branches-btn"><i class="fas fa-arrow-left"></i> Back to Branches</button>
+                        </div>
                     </section>
                 `;
+    document.getElementById("bc-resources").addEventListener("click", () => renderResources());
     document
       .getElementById("back-to-branches-btn")
-      .addEventListener("click", renderResources);
+      .addEventListener("click", () => renderResources());
   };
 
   const renderYearSemesters = (branchId, year, addToHistory = true) => {
+    setActiveNav("resources-link");
     if (addToHistory) {
       history.pushState(
         { page: "semesters", branchId: branchId, year: year },
@@ -1700,26 +2235,44 @@ function solve(input) {
         `#${branchId}/${year}`
       );
     }
-    // ... leave the rest of the function exactly as it is ...
     const semesters = branches[branchId].years[year];
     dynamicContent.innerHTML = `
-                    <section class="semesters-section section">
+                    <section class="semesters-section section section-animate">
+                        <div class="breadcrumb-bar">
+                            <span class="breadcrumb-link" id="bc-resources">Resources</span>
+                            <i class="fas fa-chevron-right breadcrumb-sep"></i>
+                            <span class="breadcrumb-link" id="bc-branch">${branches[branchId].name}</span>
+                            <i class="fas fa-chevron-right breadcrumb-sep"></i>
+                            <span class="breadcrumb-current">${year} Year</span>
+                        </div>
                         <h2>${branches[branchId].name} - ${year} Year</h2>
-                        <div class="semesters-container" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.5rem; margin-top: 2rem;">
+                        <div class="semesters-container">
                             ${Object.keys(semesters)
-                              .map(
-                                (semester) => `
+                              .map((semester) => {
+                                const subCount = semesters[semester].length;
+                                return `
                                 <div class="semester-card" data-branch="${branchId}" data-year="${year}" data-semester="${semester}">
-                                    <span>${semester}</span>
+                                    <div class="branch-icon-wrap" style="background:rgba(159,85,255,0.14); color:#b47cff;">
+                                        <i class="fas fa-calendar-alt"></i>
+                                    </div>
+                                    <div class="card-meta-info">
+                                        <span>${semester}</span>
+                                        <span class="card-sub-hint">${subCount > 0 ? `${subCount} Subjects` : "Resources coming soon"}</span>
+                                    </div>
+                                    <i class="fas fa-chevron-right card-arrow"></i>
                                 </div>
-                            `
-                              )
+                            `;
+                              })
                               .join("")}
                         </div>
-                        <button class="game-back-btn" id="save-courses-btn" data-branch="${branchId}" data-year="${year}">Save My Courses</button>
-                        <button class="game-back-btn" id="back-to-years-btn" data-branch="${branchId}">Back to Years</button>
+                        <div class="action-row">
+                            <button class="game-back-btn btn-accent-pill" id="save-courses-btn" data-branch="${branchId}" data-year="${year}"><i class="fas fa-bookmark"></i> Save My Courses</button>
+                            <button class="game-back-btn" id="back-to-years-btn" data-branch="${branchId}"><i class="fas fa-arrow-left"></i> Back to Years</button>
+                        </div>
                     </section>
                 `;
+    document.getElementById("bc-resources").addEventListener("click", () => renderResources());
+    document.getElementById("bc-branch").addEventListener("click", () => renderBranchYears(branchId));
     document
       .getElementById("back-to-years-btn")
       .addEventListener("click", () => {
@@ -1753,8 +2306,8 @@ function solve(input) {
     semester,
     addToHistory = true
   ) => {
+    setActiveNav("resources-link");
     if (addToHistory) {
-      // We replace spaces with dashes for a cleaner URL
       history.pushState(
         {
           page: "subjects",
@@ -1766,7 +2319,6 @@ function solve(input) {
         `#${branchId}/${year}/${semester.replace(" ", "-")}`
       );
     }
-    // ... leave the rest of the function exactly as it is ...
     const subjects = branches[branchId]?.years[year]?.[semester];
     if (!subjects) {
       alert(
@@ -1776,24 +2328,62 @@ function solve(input) {
       return;
     }
     let subjectBoxesHtml = subjects
-      .map(
-        (subject) => `
-                    <div class="subject-box card" data-subject="${subject}" data-branch="${branchId}" data-year="${year}" data-semester="${semester}">
-                        <span>${subject}</span>
+      .map((subject) => {
+        const pinned = isSubjectPinned(subject, branchId, year, semester);
+        return `
+                    <div class="subject-box" data-subject="${escapeHtml(subject)}" data-branch="${branchId}" data-year="${year}" data-semester="${semester}">
+                        <div class="branch-icon-wrap" style="background:rgba(75,137,220,0.14); color:var(--accent-blue);">
+                            <i class="fas fa-book"></i>
+                        </div>
+                        <div class="card-meta-info">
+                            <span>${escapeHtml(subject)}</span>
+                            <span class="card-sub-hint">Notes &amp; PYQs</span>
+                        </div>
+                        <button type="button" class="pin-toggle-btn ${pinned ? "pinned" : ""}" data-pin-subject="${escapeHtml(subject)}" title="${pinned ? "Unpin from Home" : "Pin to Home"}" aria-label="Pin ${escapeHtml(subject)}">
+                            <i class="fas fa-thumbtack"></i>
+                        </button>
+                        <i class="fas fa-chevron-right card-arrow"></i>
                     </div>
-                `
-      )
+                `;
+      })
       .join("");
 
     dynamicContent.innerHTML = `
-                    <section class="subjects-section section">
-                        <h2>${semester} Subjects</h2>
-                        <div class="subject-boxes-container" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.5rem;">
-                            ${subjectBoxesHtml}
+                    <section class="subjects-section section section-animate">
+                        <div class="breadcrumb-bar">
+                            <span class="breadcrumb-link" id="bc-resources">Resources</span>
+                            <i class="fas fa-chevron-right breadcrumb-sep"></i>
+                            <span class="breadcrumb-link" id="bc-branch">${branches[branchId].name}</span>
+                            <i class="fas fa-chevron-right breadcrumb-sep"></i>
+                            <span class="breadcrumb-link" id="bc-year">${year} Year</span>
+                            <i class="fas fa-chevron-right breadcrumb-sep"></i>
+                            <span class="breadcrumb-current">${semester}</span>
                         </div>
-                        <button class="game-back-btn" id="back-to-semesters" data-branch="${branchId}" data-year="${year}">Back to Semesters</button>
+                        <h2>${semester} Subjects</h2>
+                        <div class="subject-boxes-container">
+                            ${subjectBoxesHtml || `<div class="card" style="grid-column:1/-1; text-align:center; color:var(--text-secondary);">Subjects for this semester will be added soon!</div>`}
+                        </div>
+                        <div class="action-row">
+                            <button class="game-back-btn" id="back-to-semesters" data-branch="${branchId}" data-year="${year}"><i class="fas fa-arrow-left"></i> Back to Semesters</button>
+                        </div>
                     </section>
                 `;
+    document.querySelectorAll(".subjects-section .pin-toggle-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const nowPinned = togglePinSubject({
+          subject: btn.dataset.pinSubject,
+          branch: branchId,
+          year: year,
+          semester: semester,
+        });
+        btn.classList.toggle("pinned", nowPinned);
+        btn.title = nowPinned ? "Unpin from Home" : "Pin to Home";
+      });
+    });
+    document.getElementById("bc-resources").addEventListener("click", () => renderResources());
+    document.getElementById("bc-branch").addEventListener("click", () => renderBranchYears(branchId));
+    document.getElementById("bc-year").addEventListener("click", () => renderYearSemesters(branchId, year));
   };
 
   const subjectLinks = {
@@ -1906,7 +2496,7 @@ function solve(input) {
 
   const pyqLinks = {
     "Data Communication and Computer Networks":
-    "coming-soon.html",
+    "https://drive.google.com/drive/u/1/folders/1u5iLDXBdjEbZK0PuWZTU0Pz9m6lo2I9C?usp=drive_link",
     "Workshop Practice":
     "coming-soon.html",
     "Applied Mathematics":
@@ -2027,6 +2617,7 @@ function solve(input) {
     semester,
     addToHistory = true
   ) => {
+    setActiveNav("resources-link");
     if (addToHistory) {
       history.pushState(
         {
@@ -2041,30 +2632,66 @@ function solve(input) {
       );
     }
 
-    const notesLink = subjectLinks[subject] || "#";
-    const pyqLink = pyqLinks[subject] || "#"; // Handle missing pyq links safely
+    const notesLink = subjectLinks[subject] || "coming-soon.html";
+    const pyqLink = pyqLinks[subject] || "coming-soon.html";
+    const notesSoon = notesLink === "coming-soon.html" || notesLink === "#";
+    const pyqSoon = pyqLink === "coming-soon.html" || pyqLink === "#";
 
+    const breadcrumbHtml = branch && year && semester
+      ? `<div class="breadcrumb-bar">
+           <span class="breadcrumb-link" id="bc-resources">Resources</span>
+           <i class="fas fa-chevron-right breadcrumb-sep"></i>
+           <span class="breadcrumb-link" id="bc-branch">${branches[branch]?.name || branch}</span>
+           <i class="fas fa-chevron-right breadcrumb-sep"></i>
+           <span class="breadcrumb-link" id="bc-subjects">${semester}</span>
+           <i class="fas fa-chevron-right breadcrumb-sep"></i>
+           <span class="breadcrumb-current">${subject}</span>
+         </div>`
+      : "";
+
+    const pinned = isSubjectPinned(subject, branch, year, semester);
     dynamicContent.innerHTML = `
-    <section class="subject-options-section section">
-      <h2>${subject}</h2>
-      <div class="notes-and-pyq-container" style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">
-        <a href="${notesLink}" target="_blank" style="text-decoration: none">
-          <div class="card notes-option" style="padding: 2rem; font-size: 1.5rem">Notes</div>
+    <section class="subject-options-section section section-animate">
+      ${breadcrumbHtml}
+      <h2>${escapeHtml(subject)}</h2>
+      <p class="section-subtitle">Choose what you would like to open for this subject.</p>
+      <div class="notes-and-pyq-container">
+        <a href="${notesLink}" target="_blank" class="resource-option-card notes-option">
+          <div class="resource-option-icon"><i class="fas fa-book-open"></i></div>
+          <h3>Notes &amp; Material</h3>
+          <p>Lecture notes, slides, and curated study guides</p>
+          <span class="resource-pill ${notesSoon ? "soon" : ""}">${notesSoon ? "Coming Soon" : "Open Drive ↗"}</span>
         </a>
-        <a href="${pyqLink}" target="_blank" style="text-decoration: none;">
-          <div class="card pyq-option" style="padding: 2rem; font-size: 1.5rem;">PYQ</div>
+        <a href="${pyqLink}" target="_blank" class="resource-option-card pyq-option">
+          <div class="resource-option-icon"><i class="fas fa-file-alt"></i></div>
+          <h3>Previous Year Papers</h3>
+          <p>Mid-term and end-term question papers</p>
+          <span class="resource-pill ${pyqSoon ? "soon" : ""}">${pyqSoon ? "Coming Soon" : "Open Drive ↗"}</span>
         </a>
       </div>
-      <button class="game-back-btn" id="back-to-subjects" 
-              data-branch="${branch || ""}" data-year="${
-      year || ""
-    }" data-semester="${semester || ""}">
-        ${branch ? "Back to Subjects" : "Back to Resources"} 
-      </button>
+      <div class="action-row">
+        <button class="game-back-btn ${pinned ? "btn-accent-pill" : ""}" id="pin-subject-option-btn">
+          <i class="fas fa-thumbtack"></i> ${pinned ? "Pinned to Home" : "Pin Subject"}
+        </button>
+        <button class="game-back-btn" id="back-to-subjects" 
+                data-branch="${branch || ""}" data-year="${year || ""}" data-semester="${semester || ""}">
+          <i class="fas fa-arrow-left"></i> ${branch ? "Back to Subjects" : "Back to Resources"} 
+        </button>
+      </div>
     </section>
   `;
 
-    // Logic: If we have branch info, go back to semester. If not (refreshed page), go to Resources.
+    document.getElementById("pin-subject-option-btn")?.addEventListener("click", (e) => {
+      const btn = e.currentTarget;
+      const nowPinned = togglePinSubject({ subject, branch, year, semester });
+      btn.classList.toggle("btn-accent-pill", nowPinned);
+      btn.innerHTML = `<i class="fas fa-thumbtack"></i> ${nowPinned ? "Pinned to Home" : "Pin Subject"}`;
+    });
+
+    document.getElementById("bc-resources")?.addEventListener("click", () => renderResources());
+    document.getElementById("bc-branch")?.addEventListener("click", () => renderBranchYears(branch));
+    document.getElementById("bc-subjects")?.addEventListener("click", () => renderSemesterSubjects(branch, year, semester));
+
     const backBtn = document.getElementById("back-to-subjects");
     backBtn.addEventListener("click", () => {
       if (branch && year && semester) {
@@ -2159,71 +2786,188 @@ function solve(input) {
     const notesArea = document.getElementById("notes-area");
     const saveNoteBtn = document.getElementById("save-note-btn");
     const savePdfBtn = document.getElementById("save-pdf-btn");
-    const savedNotesContainer = document.getElementById(
-      "saved-notes-container"
-    );
+    const savedNotesContainer = document.getElementById("saved-notes-container");
+    if (!notesArea || !savedNotesContainer) return;
 
-    const savedNotes = JSON.parse(
-      localStorage.getItem("igdtuw_saved_notes") || "[]"
-    );
+    const sectionEl = notesArea.closest(".quick-notes-section");
+    if (sectionEl && !document.getElementById("notes-search")) {
+      const searchWrap = document.createElement("div");
+      searchWrap.className = "notes-search-wrap";
+      searchWrap.innerHTML = `<i class="fas fa-search"></i><input type="text" id="notes-search" placeholder="Search saved notes..." />`;
+      savedNotesContainer.parentNode.insertBefore(searchWrap, savedNotesContainer);
+    }
 
-    savedNotesContainer.innerHTML = "";
-    savedNotes.forEach((note, index) => {
-      const noteElement = document.createElement("div");
-      noteElement.classList.add("saved-note");
-      noteElement.innerHTML = `
-                        <div>
-                            <p>${note.text}</p>
-                            <div class="note-date">${new Date(
-                              note.date
-                            ).toLocaleString()}</div>
-                        </div>
-                        <button class="remove-note-btn" data-index="${index}">Remove</button>
-                    `;
-      savedNotesContainer.appendChild(noteElement);
-    });
+    const notesSearchInput = document.getElementById("notes-search");
+
+    const getStoredNotes = () => {
+      try {
+        return JSON.parse(localStorage.getItem("igdtuw_saved_notes") || "[]");
+      } catch {
+        return [];
+      }
+    };
+
+    const setStoredNotes = (notes) => {
+      localStorage.setItem("igdtuw_saved_notes", JSON.stringify(notes));
+    };
+
+    let editingIndex = null;
+
+    const renderNotesList = () => {
+      const savedNotes = getStoredNotes();
+      const query = (notesSearchInput?.value || "").toLowerCase().trim();
+
+      const indexed = savedNotes
+        .map((note, idx) => ({ note, idx }))
+        .filter(({ note }) => !query || note.text.toLowerCase().includes(query))
+        .sort((a, b) => {
+          const pinDiff = (b.note.pinned ? 1 : 0) - (a.note.pinned ? 1 : 0);
+          if (pinDiff !== 0) return pinDiff;
+          return new Date(b.note.date) - new Date(a.note.date);
+        });
+
+      savedNotesContainer.innerHTML = "";
+      if (savedNotes.length === 0) {
+        savedNotesContainer.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:0.88rem; margin:0.5rem 0;">No saved notes yet. Write something above and click Save Note.</p>`;
+        return;
+      }
+      if (indexed.length === 0) {
+        savedNotesContainer.innerHTML = `<p style="text-align:center; color:var(--text-muted); font-size:0.88rem; margin:0.5rem 0;">No notes match "${escapeHtml(query)}".</p>`;
+        return;
+      }
+
+      indexed.forEach(({ note, idx }) => {
+        const noteElement = document.createElement("div");
+        noteElement.className = `saved-note ${note.pinned ? "pinned" : ""}`;
+
+        if (editingIndex === idx) {
+          noteElement.innerHTML = `
+            <div style="flex:1;">
+              <textarea class="note-edit-textarea" id="edit-note-input-${idx}">${escapeHtml(note.text)}</textarea>
+              <div class="note-edit-actions">
+                <button type="button" class="note-mini-btn save" data-save-edit="${idx}">Save</button>
+                <button type="button" class="note-mini-btn" data-cancel-edit="${idx}">Cancel</button>
+              </div>
+            </div>
+          `;
+        } else {
+          noteElement.innerHTML = `
+            <div style="flex:1; min-width:0;">
+              ${note.pinned ? `<div class="note-pinned-tag"><i class="fas fa-thumbtack"></i> Pinned</div>` : ""}
+              <p>${escapeHtml(note.text)}</p>
+              <div class="note-date">${new Date(note.date).toLocaleString()}</div>
+            </div>
+            <div class="note-actions">
+              <button type="button" class="note-action-btn ${note.pinned ? "pinned" : ""}" data-pin-note="${idx}" title="${note.pinned ? "Unpin note" : "Pin note"}">
+                <i class="fas fa-thumbtack"></i>
+              </button>
+              <button type="button" class="note-action-btn" data-edit-note="${idx}" title="Edit note">
+                <i class="fas fa-pen"></i>
+              </button>
+              <button type="button" class="remove-note-btn" data-index="${idx}" title="Delete note">
+                <i class="fas fa-trash-alt"></i>
+              </button>
+            </div>
+          `;
+        }
+        savedNotesContainer.appendChild(noteElement);
+      });
+
+      savedNotesContainer.querySelectorAll("[data-pin-note]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const i = parseInt(btn.dataset.pinNote, 10);
+          const notes = getStoredNotes();
+          if (notes[i]) {
+            notes[i].pinned = !notes[i].pinned;
+            setStoredNotes(notes);
+            renderNotesList();
+          }
+        });
+      });
+
+      savedNotesContainer.querySelectorAll("[data-edit-note]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          editingIndex = parseInt(btn.dataset.editNote, 10);
+          renderNotesList();
+        });
+      });
+
+      savedNotesContainer.querySelectorAll("[data-save-edit]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const i = parseInt(btn.dataset.saveEdit, 10);
+          const editBox = document.getElementById(`edit-note-input-${i}`);
+          const updatedText = editBox?.value.trim();
+          if (updatedText) {
+            const notes = getStoredNotes();
+            if (notes[i]) {
+              notes[i].text = updatedText;
+              notes[i].date = new Date().toISOString();
+              setStoredNotes(notes);
+            }
+          }
+          editingIndex = null;
+          renderNotesList();
+        });
+      });
+
+      savedNotesContainer.querySelectorAll("[data-cancel-edit]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          editingIndex = null;
+          renderNotesList();
+        });
+      });
+
+      savedNotesContainer.querySelectorAll(".remove-note-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const i = parseInt(btn.dataset.index, 10);
+          const notes = getStoredNotes();
+          notes.splice(i, 1);
+          setStoredNotes(notes);
+          if (editingIndex === i) editingIndex = null;
+          renderNotesList();
+        });
+      });
+    };
 
     if (saveNoteBtn) {
-      saveNoteBtn.addEventListener("click", () => {
+      saveNoteBtn.onclick = () => {
         const noteContent = notesArea.value.trim();
         if (noteContent) {
-          const newNote = {
+          const notes = getStoredNotes();
+          notes.push({
             text: noteContent,
             date: new Date().toISOString(),
-          };
-          savedNotes.push(newNote);
-          localStorage.setItem(
-            "igdtuw_saved_notes",
-            JSON.stringify(savedNotes)
-          );
+            pinned: false,
+          });
+          setStoredNotes(notes);
           notesArea.value = "";
-          loadNotes(); // Reload notes to show the new one
+          renderNotesList();
         }
-      });
+      };
     }
 
     if (savePdfBtn) {
-      savePdfBtn.addEventListener("click", () => {
+      savePdfBtn.onclick = () => {
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF();
-        const notesContent = document.getElementById("notes-area").value;
-        if (notesContent) {
-          doc.text(notesContent, 10, 10);
+        const typedContent = notesArea.value.trim();
+        const notes = getStoredNotes();
+        const exportText = typedContent || notes.map((n) => `• ${n.text}`).join("\n\n");
+        if (exportText) {
+          const lines = doc.splitTextToSize(exportText, 180);
+          doc.text(lines, 15, 15);
           doc.save("my-notes.pdf");
         } else {
-          alert("Please write some notes to save as PDF.");
+          alert("Please write or save some notes to export as PDF.");
         }
-      });
+      };
     }
 
-    document.querySelectorAll(".remove-note-btn").forEach((button) => {
-      button.addEventListener("click", (e) => {
-        const index = e.target.dataset.index;
-        savedNotes.splice(index, 1);
-        localStorage.setItem("igdtuw_saved_notes", JSON.stringify(savedNotes));
-        loadNotes();
-      });
-    });
+    if (notesSearchInput) {
+      notesSearchInput.oninput = renderNotesList;
+    }
+
+    renderNotesList();
   };
 
   const setupCalculator = () => {
@@ -2231,8 +2975,18 @@ function solve(input) {
     const addSubjectBtn = document.getElementById("add-subject-btn");
     const calculateBtn = document.getElementById("calculate-btn");
     const saveSubjectsBtn = document.getElementById("save-subjects-btn");
+    const clearSubjectsBtn = document.getElementById("clear-subjects-btn");
+    const saveStatusDiv = document.getElementById("cgpa-save-status");
     const cgpaResultDiv = document.getElementById("cgpa-result");
     const semesterSelect = document.getElementById("semester-select");
+
+    const showCalcBanner = (msg, type = "info") => {
+      if (!saveStatusDiv) return;
+      saveStatusDiv.innerHTML = `<div class="calc-status-banner ${type}">${msg}</div>`;
+      setTimeout(() => {
+        if (saveStatusDiv) saveStatusDiv.innerHTML = "";
+      }, 3000);
+    };
 
     const semesters = Array.from({ length: 8 }, (_, i) => `Semester ${i + 1}`);
     semesters.forEach((sem) => {
@@ -2249,6 +3003,7 @@ function solve(input) {
         localStorage.getItem(`cgpa_${semester}`) || "[]"
       );
       tableBody.innerHTML = "";
+      cgpaResultDiv.innerHTML = "";
       if (savedSubjects.length > 0) {
         savedSubjects.forEach((sub) =>
           addSubjectRow(sub.name, sub.credits, sub.marks)
@@ -2275,7 +3030,7 @@ function solve(input) {
         `cgpa_${currentSemester}`,
         JSON.stringify(subjectsToSave)
       );
-      alert("Subjects saved successfully!");
+      showCalcBanner(`${currentSemester} subjects saved locally!`, "success");
     };
 
     semesterSelect.addEventListener("change", (e) => {
@@ -2287,6 +3042,14 @@ function solve(input) {
 
     addSubjectBtn.addEventListener("click", () => {
       addSubjectRow();
+    });
+
+    clearSubjectsBtn?.addEventListener("click", () => {
+      tableBody.innerHTML = "";
+      addSubjectRow();
+      cgpaResultDiv.innerHTML = "";
+      localStorage.removeItem(`cgpa_${currentSemester}`);
+      showCalcBanner(`Cleared ${currentSemester} rows.`, "info");
     });
 
     calculateBtn.addEventListener("click", () => {
@@ -2310,7 +3073,7 @@ function solve(input) {
           marks > 100
         ) {
           isValid = false;
-          alert("Please enter valid numbers for credits and marks (0-100).");
+          showCalcBanner("Please enter valid numbers for credits and marks (0–100).", "warning");
           break;
         }
 
@@ -2321,11 +3084,23 @@ function solve(input) {
 
       if (isValid && totalCredits > 0) {
         const cgpa = totalGradePoints / totalCredits;
-        cgpaResultDiv.innerHTML = `Your CGPA is: <strong>${cgpa.toFixed(
-          2
-        )}</strong>`;
+        let gradeLabel = "Keep Pushing";
+        if (cgpa >= 9.3) gradeLabel = "A+ Outstanding";
+        else if (cgpa >= 8.5) gradeLabel = "A Excellent";
+        else if (cgpa >= 7.7) gradeLabel = "B+ Very Good";
+        else if (cgpa >= 6.9) gradeLabel = "B Good";
+        else if (cgpa >= 6.1) gradeLabel = "C+ Above Average";
+        else if (cgpa >= 5.3) gradeLabel = "C Average";
+        else if (cgpa >= 4.5) gradeLabel = "D Pass";
+
+        cgpaResultDiv.innerHTML = `
+          <div class="cgpa-result-card">
+            <span class="cgpa-result-label">${currentSemester} SGPA / CGPA</span>
+            <span class="cgpa-result-score">${cgpa.toFixed(2)}</span>
+            <span class="cgpa-result-meta">${gradeLabel} &bull; ${totalCredits} Total Credits</span>
+          </div>`;
       } else if (isValid) {
-        cgpaResultDiv.innerHTML = `Please add at least one subject to calculate.`;
+        cgpaResultDiv.innerHTML = `<div class="calc-status-banner warning">Please add at least one subject with credits &gt; 0 to calculate.</div>`;
       } else {
         cgpaResultDiv.innerHTML = "";
       }
@@ -2334,18 +3109,40 @@ function solve(input) {
     saveSubjectsBtn.addEventListener("click", saveSubjects);
   };
 
+  const getGradeMeta = (marks) => {
+    const m = parseFloat(marks);
+    if (isNaN(m) || m < 0 || m > 100) return { label: "—", cls: "" };
+    if (m >= 93) return { label: "A+ (10)", cls: "high" };
+    if (m >= 85) return { label: "A (9)", cls: "high" };
+    if (m >= 77) return { label: "B+ (8)", cls: "mid" };
+    if (m >= 69) return { label: "B (7)", cls: "mid" };
+    if (m >= 61) return { label: "C+ (6)", cls: "low" };
+    if (m >= 53) return { label: "C (5)", cls: "low" };
+    if (m >= 45) return { label: "D (4)", cls: "low" };
+    return { label: "F (0)", cls: "fail" };
+  };
+
   const addSubjectRow = (name = "", credits = 0, marks = 0) => {
     const tableBody = document.getElementById("subjects-table-body");
     const row = document.createElement("tr");
+    const meta = getGradeMeta(marks);
     row.innerHTML = `
                     <td><input type="text" value="${name}" placeholder="Subject Name"></td>
-                    <td><input type="number" class="credits-input" value="${credits}" min="0"></td>
+                    <td><input type="number" class="credits-input" value="${credits}" min="0" step="0.5"></td>
                     <td><input type="number" class="marks-input" value="${marks}" min="0" max="100"></td>
-                    <td><button class="remove-subject-btn">Remove</button></td>
+                    <td><span class="live-grade-badge ${meta.cls}">${meta.label}</span></td>
+                    <td><button class="remove-subject-btn" title="Remove subject"><i class="fas fa-trash-alt"></i></button></td>
                 `;
     tableBody.appendChild(row);
 
-    // Add event listener for the new remove button
+    const marksInput = row.querySelector(".marks-input");
+    const gradeBadge = row.querySelector(".live-grade-badge");
+    marksInput.addEventListener("input", () => {
+      const updated = getGradeMeta(marksInput.value);
+      gradeBadge.textContent = updated.label;
+      gradeBadge.className = `live-grade-badge ${updated.cls}`;
+    });
+
     row.querySelector(".remove-subject-btn").addEventListener("click", (e) => {
       e.target.closest("tr").remove();
     });
@@ -2568,23 +3365,26 @@ function solve(input) {
 
   // --- 2. Render Societies Function (Sorted List) ---
   const renderSocieties = (addToHistory = true) => {
+    setActiveNav("societies-link");
     if (addToHistory) {
       history.pushState({ page: "societies" }, "", "#societies");
     }
 
-    // 1. Sort the Data: Technical -> Cultural -> Media -> Literary -> Sports
     const sortOrder = ["Technical", "Cultural", "Media", "Literary", "Sports"];
-
-    // Create a sorted copy of the data
     const sortedSocieties = [...societiesData].sort((a, b) => {
       return sortOrder.indexOf(a.category) - sortOrder.indexOf(b.category);
     });
 
-    // 2. Generate One Single List of Cards
+    const categoryCounts = sortOrder.reduce((acc, cat) => {
+      acc[cat] = sortedSocieties.filter((s) => s.category === cat).length;
+      return acc;
+    }, {});
+
     const societyCardsHtml = sortedSocieties
       .map(
         (soc) => `
-    <div class="society-card">
+    <div class="society-card" data-category="${soc.category}">
+        <span class="society-category-badge">${soc.category}</span>
         <img src="${soc.image}" alt="${soc.name}" class="society-logo">
         <h3>${soc.name}</h3>
         <span class="society-type">${soc.type}</span>
@@ -2597,50 +3397,101 @@ function solve(input) {
       )
       .join("");
 
-    // 3. Render
     dynamicContent.innerHTML = `
-    <section class="section">
+    <section class="section section-animate">
         <h2>Student Societies</h2>
+        <p class="section-subtitle">Discover IGDTUW's technical, cultural, creative, literary, and sports communities.</p>
         
-        <div id="search-container" style="max-width: 500px; margin: 0 auto 3rem auto;">
-            <input type="text" id="society-search-bar" 
-                   placeholder="Search societies by name..." 
-                   style="width: 100%; padding: 1rem; border-radius: 5px; border: 1px solid #444; background-color: #2a2a2a; color: #e0e0e0; font-size: 1.1rem;">
+        <div id="search-container" style="margin-bottom: 1.25rem;">
+            <div class="search-input-wrap">
+                <i class="fas fa-search"></i>
+                <input type="text" id="society-search-bar" placeholder="Search societies by name, domain, or keyword...">
+            </div>
+        </div>
+
+        <div class="category-filters" id="society-category-filters">
+            <button type="button" class="filter-pill active" data-filter="All">All (${sortedSocieties.length})</button>
+            ${sortOrder
+              .map(
+                (cat) =>
+                  `<button type="button" class="filter-pill" data-filter="${cat}">${cat} (${categoryCounts[cat]})</button>`
+              )
+              .join("")}
+        </div>
+
+        <div class="societies-toolbar-meta" id="societies-count-meta">
+            Showing all ${sortedSocieties.length} societies
         </div>
         
-        <div class="societies-container">
+        <div class="societies-container" id="societies-grid">
             ${societyCardsHtml}
+            <div class="societies-empty-state" id="societies-empty" style="display: none;">
+                <i class="fas fa-search"></i>
+                <p style="margin: 0 0 0.9rem 0;">No societies matched your search or filter.</p>
+                <button type="button" class="filter-pill active" id="reset-society-filters">Reset Filters</button>
+            </div>
         </div>
     </section>
   `;
 
-    // 4. Search Functionality
+    let activeCategory = "All";
     const searchInput = document.getElementById("society-search-bar");
-    searchInput.addEventListener("keyup", (e) => {
-      const term = e.target.value.toLowerCase();
-      const cards = document.querySelectorAll(".society-card");
+    const countMeta = document.getElementById("societies-count-meta");
+    const emptyState = document.getElementById("societies-empty");
 
-      cards.forEach((card) => {
+    const filterSocieties = () => {
+      const term = searchInput.value.toLowerCase().trim();
+      let visibleCount = 0;
+
+      document.querySelectorAll(".society-card").forEach((card) => {
         const name = card.querySelector("h3").textContent.toLowerCase();
-        const type = card
-          .querySelector(".society-type")
-          .textContent.toLowerCase();
-
-        if (name.includes(term) || type.includes(term)) {
-          card.style.display = "flex";
-        } else {
-          card.style.display = "none";
-        }
+        const type = card.querySelector(".society-type").textContent.toLowerCase();
+        const desc = card.querySelector("p").textContent.toLowerCase();
+        const category = card.dataset.category;
+        const matchesSearch = !term || name.includes(term) || type.includes(term) || desc.includes(term);
+        const matchesCat = activeCategory === "All" || category === activeCategory;
+        const show = matchesSearch && matchesCat;
+        card.style.display = show ? "flex" : "none";
+        if (show) visibleCount++;
       });
+
+      if (countMeta) {
+        countMeta.textContent =
+          activeCategory === "All" && !term
+            ? `Showing all ${sortedSocieties.length} societies`
+            : `Showing ${visibleCount} of ${sortedSocieties.length} societies`;
+      }
+      if (emptyState) {
+        emptyState.style.display = visibleCount === 0 ? "block" : "none";
+      }
+    };
+
+    searchInput.addEventListener("input", filterSocieties);
+    document.querySelectorAll("#society-category-filters .filter-pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        document.querySelectorAll("#society-category-filters .filter-pill").forEach((p) => p.classList.remove("active"));
+        pill.classList.add("active");
+        activeCategory = pill.dataset.filter;
+        filterSocieties();
+      });
+    });
+
+    document.getElementById("reset-society-filters")?.addEventListener("click", () => {
+      searchInput.value = "";
+      activeCategory = "All";
+      document.querySelectorAll("#society-category-filters .filter-pill").forEach((p) => {
+        p.classList.toggle("active", p.dataset.filter === "All");
+      });
+      filterSocieties();
     });
   };
   // Game Logic
   const renderGames = (addToHistory = true) => {
+    setActiveNav(null);
     if (addToHistory) history.pushState({ page: "games" }, "", "#games");
-    // ... rest of code ...
     dynamicContent.innerHTML = `
-                    <section class="games-section section">
-                        <h2>Games</h2>
+                    <section class="games-section section section-animate">
+                        <h2>Study Break Games</h2>
                         <div class="games-container">
                             <div class="game-card" data-game="tic-tac-toe">
                                 <i class="fas fa-times-circle"></i>
@@ -2668,12 +3519,12 @@ function solve(input) {
   };
 
   const renderTicTacToe = (addToHistory = true) => {
+    setActiveNav(null);
     if (addToHistory) {
       history.pushState({ page: "tictactoe" }, "", "#game/tictactoe");
     }
-    // ... leave the rest of the function exactly as it is ...
     dynamicContent.innerHTML = `
-                    <section class="game-section section">
+                    <section class="game-section section section-animate">
                         <h2>Tic-Tac-Toe</h2>
                         <div class="game-container">
                             <div class="game-board" id="tictactoe-board">
@@ -2757,12 +3608,12 @@ function solve(input) {
   };
 
   const renderMemoryGame = (addToHistory = true) => {
+    setActiveNav(null);
     if (addToHistory) {
       history.pushState({ page: "memory" }, "", "#game/memory");
     }
-    // ... leave the rest of the function exactly as it is ...
     dynamicContent.innerHTML = `
-                    <section class="game-section section">
+                    <section class="game-section section section-animate">
                         <h2>Memory Game</h2>
                         <div class="game-container">
                             <div class="memory-grid" id="memory-grid"></div>
@@ -2850,12 +3701,12 @@ function solve(input) {
   };
 
   const renderPuzzleGame = (addToHistory = true) => {
+    setActiveNav(null);
     if (addToHistory) {
       history.pushState({ page: "puzzle" }, "", "#game/puzzle");
     }
-    // ... leave the rest of the function exactly as it is ...
     dynamicContent.innerHTML = `
-                    <section class="game-section section">
+                    <section class="game-section section section-animate">
                         <h2>Puzzle Game</h2>
                         <div class="game-container">
                             <div class="puzzle-board" id="puzzle-board"></div>
@@ -2939,12 +3790,12 @@ function solve(input) {
   };
 
   const renderPongGame = (addToHistory = true) => {
+    setActiveNav(null);
     if (addToHistory) {
       history.pushState({ page: "pong" }, "", "#game/pong");
     }
-    // ... leave the rest of the function exactly as it is ...
     dynamicContent.innerHTML = `
-                    <section class="game-section section">
+                    <section class="game-section section section-animate">
                         <h2>Pong</h2>
                         <div class="game-container">
                             <canvas id="pong-canvas" width="600" height="400"></canvas>
@@ -3146,12 +3997,12 @@ function solve(input) {
   };
 
   const renderCodingGame = (level = null, addToHistory = true) => {
+    setActiveNav(null);
     if (addToHistory) {
       history.pushState({ page: "coding" }, "", "#game/coding");
     }
-    // ... leave the rest of the function exactly as it is ...
     dynamicContent.innerHTML = `
-                    <section class="coding-game-section section">
+                    <section class="coding-game-section section section-animate">
                         <h2>Mini Coding Games</h2>
                         <div class="card coding-game-container">
                             <div class="coding-options">
@@ -3189,6 +4040,7 @@ function solve(input) {
   };
 
   const renderCodingQuestions = (level, addToHistory = true) => {
+    setActiveNav(null);
     if (addToHistory) {
       history.pushState(
         { page: "coding-questions", level: level },
@@ -3196,9 +4048,8 @@ function solve(input) {
         `#game/coding/${level}`
       );
     }
-    // ... leave the rest of the function exactly as it is ...
     dynamicContent.innerHTML = `
-                    <section class="coding-game-section section">
+                    <section class="coding-game-section section section-animate">
                         <h2>${
                           level.charAt(0).toUpperCase() + level.slice(1)
                         } Questions</h2>
@@ -3273,16 +4124,21 @@ function solve(input) {
       else if (id === "about-us-link") renderAboutUs();
       else if (id === "events-link") renderEventCalendar();
       else if (id === "pomodoro-link") renderPomodoro();
+      else if (id === "tools-link") renderToolkit();
     });
   });
   document.querySelectorAll(".nav-links a").forEach((link) => {
     link.addEventListener("click", () => {
-      // Uncheck the checkbox to close the menu
-      document.querySelector(".menu-toggle").checked = false;
+      closeMobileMenu();
+      window.scrollTo({ top: 0, behavior: "smooth" });
     });
   });
 
-  logo.addEventListener("click", renderHome);
+  logo.addEventListener("click", () => {
+    renderHome();
+    closeMobileMenu();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
 
   // Event delegation for dynamically added elements
   document.addEventListener("click", (e) => {
@@ -3302,28 +4158,13 @@ function solve(input) {
       const semester = semesterCard.dataset.semester;
       renderSemesterSubjects(branchId, year, semester);
     } else if (e.target.closest(".subject-box")) {
+      if (e.target.closest(".pin-toggle-btn")) return;
       const subjectBox = e.target.closest(".subject-box");
       const subject = subjectBox.dataset.subject;
       const branch = subjectBox.dataset.branch;
       const year = subjectBox.dataset.year;
       const semester = subjectBox.dataset.semester;
       renderSubjectOptions(subject, branch, year, semester);
-    } else if (e.target.closest(".notes-option")) {
-      const option = e.target.closest(".notes-option");
-      const subject = option.dataset.subject;
-      const type = option.dataset.type;
-      const branch = option.dataset.branch;
-      const year = option.dataset.year;
-      const semester = option.dataset.semester;
-      renderUnitSelection(subject, type, branch, year, semester);
-    } else if (e.target.closest(".pyq-option")) {
-      const option = e.target.closest(".pyq-option");
-      const subject = option.dataset.subject;
-      const type = option.dataset.type;
-      const branch = option.dataset.branch;
-      const year = option.dataset.year;
-      const semester = option.dataset.semester;
-      renderPyqSelection(subject, branch, year, semester);
     } else if (e.target.closest(".mid-sem-option")) {
       const option = e.target.closest(".mid-sem-option");
       const subject = option.dataset.subject;
@@ -3357,6 +4198,11 @@ function solve(input) {
       } else if (gameType === "coding") {
         renderCodingGame();
       }
+    } else if (e.target.closest(".home-toolkit-pill")) {
+      const btn = e.target.closest(".home-toolkit-pill");
+      const toolId = btn.dataset.tool || "merge-pdf";
+      renderToolkit(toolId);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } else if (e.target.id === "game-back-btn") {
       renderGames();
     } else if (e.target.id === "back-to-subjects") {
@@ -3409,6 +4255,22 @@ function solve(input) {
     }
   });
 
+  // STUDENT TOOLKIT
+  const renderToolkit = (initialTool = "merge-pdf", addToHistory = true) => {
+    setActiveNav("tools-link");
+    const safeTool = initialTool || "merge-pdf";
+    if (addToHistory) {
+      history.pushState({ page: "tools", tool: safeTool }, "", `#tools/${safeTool}`);
+    }
+    if (typeof window.renderStudentToolkit === "function") {
+      window.renderStudentToolkit(dynamicContent, safeTool, (activeToolId) => {
+        history.replaceState({ page: "tools", tool: activeToolId }, "", `#tools/${activeToolId}`);
+      });
+    } else {
+      dynamicContent.innerHTML = `<section class="section"><h2>Student Toolkit</h2><p class="section-subtitle">Toolkit module failed to load. Please refresh the page.</p></section>`;
+    }
+  };
+
   // function
   function loadSection(sectionId) {
     const navLink = document.getElementById(sectionId);
@@ -3422,45 +4284,153 @@ function solve(input) {
   // POMODORO
 
   const renderPomodoro = (addToHistory = true) => {
+    setActiveNav("pomodoro-link");
     if (addToHistory) {
       history.pushState({ page: "pomodoro" }, "", "#pomodoro");
     }
-    // ... leave the rest of the function exactly as it is ...
+
+    const RING_CIRCUMFERENCE = 2 * Math.PI * 102;
+    let completedSessions = parseInt(localStorage.getItem("igdtuw_pomodoro_count") || "0", 10);
+
+    const DEFAULT_PREFS = {
+      focusMin: 25,
+      shortMin: 5,
+      longMin: 15,
+      musicMode: "lofi",
+      volume: 0.6,
+    };
+
+    const getPomodoroPrefs = () => {
+      try {
+        return {
+          ...DEFAULT_PREFS,
+          ...JSON.parse(localStorage.getItem("igdtuw_pomodoro_prefs") || "{}"),
+        };
+      } catch {
+        return { ...DEFAULT_PREFS };
+      }
+    };
+
+    const savePomodoroPrefs = (prefs) => {
+      localStorage.setItem("igdtuw_pomodoro_prefs", JSON.stringify(prefs));
+    };
+
+    const getPomodoroTasks = () => {
+      try {
+        return JSON.parse(localStorage.getItem("igdtuw_pomodoro_tasks") || "[]");
+      } catch {
+        return [];
+      }
+    };
+
+    const savePomodoroTasks = (tasks) => {
+      localStorage.setItem("igdtuw_pomodoro_tasks", JSON.stringify(tasks));
+    };
+
+    let prefs = getPomodoroPrefs();
+
     dynamicContent.innerHTML = `
-    <section class="pomodoro-section">
+    <section class="pomodoro-section section-animate">
       <h1>Pomodoro Timer</h1>
-      <p>Boost your focus with the Pomodoro Technique ⏳</p>
+      <p>Boost your focus with structured study intervals and ambient soundscapes ⏳</p>
 
       <div class="pomodoro-card">
+        <div class="pomodoro-top-meta">
+          <div class="pomodoro-stats-pill">
+            <i class="fas fa-check-circle" style="color: var(--accent-blue);"></i>
+            <span>Completed: <strong id="pomodoro-session-count">${completedSessions}</strong></span>
+          </div>
+          <button type="button" id="pomodoro-settings-toggle" class="pomodoro-settings-toggle">
+            <i class="fas fa-sliders-h"></i> Customize
+          </button>
+        </div>
+
+        <div id="pomodoro-settings-panel" class="pomodoro-settings-panel">
+          <div class="duration-field">
+            <label for="pref-focus-min">Focus (min)</label>
+            <input type="number" id="pref-focus-min" min="1" max="120" value="${prefs.focusMin}" />
+          </div>
+          <div class="duration-field">
+            <label for="pref-short-min">Short (min)</label>
+            <input type="number" id="pref-short-min" min="1" max="60" value="${prefs.shortMin}" />
+          </div>
+          <div class="duration-field">
+            <label for="pref-long-min">Long (min)</label>
+            <input type="number" id="pref-long-min" min="1" max="90" value="${prefs.longMin}" />
+          </div>
+        </div>
+
         <!-- Session Buttons -->
         <div class="session-selector">
-          <button id="pomodoro-button" class="session-selector-button active">Pomodoro</button>
+          <button id="pomodoro-button" class="session-selector-button active">Focus</button>
           <button id="short-break-button" class="session-selector-button">Short Break</button>
           <button id="long-break-button" class="session-selector-button">Long Break</button>
         </div>
 
-        <!-- Timer Display -->
-        <div id="timer-display" class="timer-display">25:00</div>
+        <!-- Circular Progress Ring + Timer Display -->
+        <div class="timer-ring-wrapper">
+          <svg class="timer-ring-svg" viewBox="0 0 220 220" aria-hidden="true">
+            <circle class="timer-ring-bg" cx="110" cy="110" r="102" />
+            <circle
+              id="timer-ring-progress"
+              class="timer-ring-progress"
+              cx="110"
+              cy="110"
+              r="102"
+              stroke-dasharray="${RING_CIRCUMFERENCE}"
+              stroke-dashoffset="0"
+            />
+          </svg>
+          <div class="timer-display-inner">
+            <div id="timer-display" class="timer-display">${String(prefs.focusMin).padStart(2, "0")}:00</div>
+            <span id="timer-mode-label" class="timer-mode-label">Focus Session</span>
+          </div>
+        </div>
 
         <!-- Controls -->
         <div class="control-buttons">
-          <button id="start-button" class="control-button">Start</button>
-          <button id="pause-button" class="control-button hidden">Pause</button>
-          <button id="reset-button" class="control-button">Reset</button>
+          <button id="start-button" class="control-button"><i class="fas fa-play"></i> Start</button>
+          <button id="pause-button" class="control-button hidden"><i class="fas fa-pause"></i> Pause</button>
+          <button id="reset-button" class="control-button"><i class="fas fa-redo"></i> Reset</button>
+        </div>
+        <div id="pomodoro-status-banner"></div>
+
+        <!-- Study Tasks To-Do List -->
+        <div class="pomodoro-tasks-section">
+          <div class="pomodoro-tasks-header">
+            <h3><i class="fas fa-tasks" style="color: var(--accent-blue);"></i> Study Tasks</h3>
+            <button type="button" id="clear-completed-tasks-btn" class="clear-tasks-btn">Clear done</button>
+          </div>
+          <div class="task-input-row">
+            <input type="text" id="pomodoro-task-input" placeholder="e.g. Finish DBMS Unit 2..." maxlength="120" />
+            <button type="button" id="add-pomodoro-task-btn" class="task-add-btn">Add</button>
+          </div>
+          <ul id="pomodoro-task-list" class="pomodoro-task-list"></ul>
         </div>
 
         <!-- Music Controls -->
         <div class="music-section">
-          <h3>🎶 Focus Music</h3>
+          <h3>
+            <span>Focus Music</span>
+            <span id="music-equalizer" class="equalizer" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </span>
+          </h3>
           
           <!-- Music Mode Selector -->
           <div class="music-modes">
-            <button id="lofi-mode" class="music-mode-button active">Lofi</button>
-            <button id="chill-mode" class="music-mode-button">Chill</button>
-            <button id="rainy-mode" class="music-mode-button">Rainy Day</button>
+            <button id="lofi-mode" class="music-mode-button ${prefs.musicMode === "lofi" ? "active" : ""}"><i class="fas fa-headphones"></i> Lofi</button>
+            <button id="chill-mode" class="music-mode-button ${prefs.musicMode === "chill" ? "active" : ""}"><i class="fas fa-mug-hot"></i> Chill</button>
+            <button id="rainy-mode" class="music-mode-button ${prefs.musicMode === "rainy" ? "active" : ""}"><i class="fas fa-cloud-rain"></i> Rainy Day</button>
           </div>
-          <audio id="audio-player"></audio>
-          <button id="play-pause-btn">▶️ Play</button>
+          <audio id="audio-player" loop></audio>
+          <div class="music-controls-bar">
+            <button id="play-pause-btn"><i class="fas fa-play"></i> Play Music</button>
+            <label class="volume-control" for="music-volume" title="Adjust music volume">
+              <i class="fas fa-volume-up"></i>
+              <input type="range" id="music-volume" min="0" max="1" step="0.05" value="${prefs.volume}" />
+            </label>
+          </div>
         </div>
       </div>
     </section>
@@ -3468,20 +4438,61 @@ function solve(input) {
 
     // ================= Timer Logic =================
     const timerDisplay = document.getElementById("timer-display");
+    const timerModeLabel = document.getElementById("timer-mode-label");
+    const ringProgress = document.getElementById("timer-ring-progress");
     const startButton = document.getElementById("start-button");
     const pauseButton = document.getElementById("pause-button");
     const resetButton = document.getElementById("reset-button");
     const pomodoroButton = document.getElementById("pomodoro-button");
     const shortBreakButton = document.getElementById("short-break-button");
     const longBreakButton = document.getElementById("long-break-button");
+    const sessionCountEl = document.getElementById("pomodoro-session-count");
+    const pomodoroStatusEl = document.getElementById("pomodoro-status-banner");
+    const settingsToggle = document.getElementById("pomodoro-settings-toggle");
+    const settingsPanel = document.getElementById("pomodoro-settings-panel");
+    const focusInput = document.getElementById("pref-focus-min");
+    const shortInput = document.getElementById("pref-short-min");
+    const longInput = document.getElementById("pref-long-min");
 
-    const WORK_DURATION = 25 * 60;
-    const SHORT_BREAK_DURATION = 5 * 60;
-    const LONG_BREAK_DURATION = 15 * 60;
+    let WORK_DURATION = prefs.focusMin * 60;
+    let SHORT_BREAK_DURATION = prefs.shortMin * 60;
+    let LONG_BREAK_DURATION = prefs.longMin * 60;
 
+    let totalDuration = WORK_DURATION;
     let currentTime = WORK_DURATION;
     let timer = null;
     let isPaused = false;
+    let isRunning = false;
+
+    const clampMins = (val, min, max, fallback) => {
+      const n = parseInt(val, 10);
+      if (isNaN(n)) return fallback;
+      return Math.max(min, Math.min(max, n));
+    };
+
+    settingsToggle?.addEventListener("click", () => {
+      settingsPanel?.classList.toggle("open");
+      settingsToggle.classList.toggle("active");
+    });
+
+    [focusInput, shortInput, longInput].forEach((input) => {
+      input?.addEventListener("change", () => {
+        prefs.focusMin = clampMins(focusInput.value, 1, 120, 25);
+        prefs.shortMin = clampMins(shortInput.value, 1, 60, 5);
+        prefs.longMin = clampMins(longInput.value, 1, 90, 15);
+        focusInput.value = prefs.focusMin;
+        shortInput.value = prefs.shortMin;
+        longInput.value = prefs.longMin;
+        savePomodoroPrefs(prefs);
+
+        WORK_DURATION = prefs.focusMin * 60;
+        SHORT_BREAK_DURATION = prefs.shortMin * 60;
+        LONG_BREAK_DURATION = prefs.longMin * 60;
+        if (!isRunning) {
+          resetTimer(false);
+        }
+      });
+    });
 
     function formatTime(seconds) {
       const minutes = Math.floor(seconds / 60);
@@ -3491,21 +4502,65 @@ function solve(input) {
       ).padStart(2, "0")}`;
     }
 
+    function playCompletionChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+        osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.15);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.6);
+      } catch (_) {}
+    }
+
     function updateTimerDisplay() {
-      timerDisplay.textContent = formatTime(currentTime);
+      const formatted = formatTime(currentTime);
+      timerDisplay.textContent = formatted;
+      const progress = totalDuration > 0 ? (totalDuration - currentTime) / totalDuration : 0;
+      ringProgress.style.strokeDashoffset = `${RING_CIRCUMFERENCE * progress}`;
+      if (isRunning && !isPaused) {
+        document.title = `${formatted} — ${timerModeLabel.textContent} | IGDTUWHub`;
+      }
     }
 
     function startTimer() {
+      clearInterval(timer);
+      isRunning = true;
+      if (pomodoroStatusEl) pomodoroStatusEl.innerHTML = "";
       startButton.classList.add("hidden");
       pauseButton.classList.remove("hidden");
+      updateTimerDisplay();
+
       timer = setInterval(() => {
         if (!isPaused) {
           currentTime--;
           updateTimerDisplay();
           if (currentTime <= 0) {
             clearInterval(timer);
-            alert("⏰ Time’s Up!");
-            resetTimer();
+            isRunning = false;
+            document.title = DEFAULT_TITLE;
+            playCompletionChime();
+
+            if (pomodoroButton.classList.contains("active")) {
+              completedSessions++;
+              localStorage.setItem("igdtuw_pomodoro_count", String(completedSessions));
+              if (sessionCountEl) sessionCountEl.textContent = String(completedSessions);
+              if (pomodoroStatusEl) {
+                pomodoroStatusEl.innerHTML = `<div class="calc-status-banner success">Focus session complete! Take a well-earned break.</div>`;
+              }
+            } else if (pomodoroStatusEl) {
+              pomodoroStatusEl.innerHTML = `<div class="calc-status-banner info">Break finished! Ready for your next focus block?</div>`;
+            }
+
+            resetTimer(false);
           }
         }
       }, 1000);
@@ -3513,33 +4568,43 @@ function solve(input) {
 
     function pauseTimer() {
       isPaused = true;
-      startButton.textContent = "Resume";
+      document.title = DEFAULT_TITLE;
+      startButton.innerHTML = `<i class="fas fa-play"></i> Resume`;
       startButton.classList.remove("hidden");
       pauseButton.classList.add("hidden");
     }
 
-    function resetTimer() {
+    function resetTimer(clearBanner = true) {
       clearInterval(timer);
       isPaused = false;
-      if (pomodoroButton.classList.contains("active"))
-        currentTime = WORK_DURATION;
-      else if (shortBreakButton.classList.contains("active"))
-        currentTime = SHORT_BREAK_DURATION;
-      else currentTime = LONG_BREAK_DURATION;
+      isRunning = false;
+      document.title = DEFAULT_TITLE;
+      if (clearBanner && pomodoroStatusEl) pomodoroStatusEl.innerHTML = "";
 
-      startButton.textContent = "Start";
+      if (pomodoroButton.classList.contains("active")) {
+        totalDuration = WORK_DURATION;
+        timerModeLabel.textContent = "Focus Session";
+      } else if (shortBreakButton.classList.contains("active")) {
+        totalDuration = SHORT_BREAK_DURATION;
+        timerModeLabel.textContent = "Short Break";
+      } else {
+        totalDuration = LONG_BREAK_DURATION;
+        timerModeLabel.textContent = "Long Break";
+      }
+      currentTime = totalDuration;
+
+      startButton.innerHTML = `<i class="fas fa-play"></i> Start`;
       startButton.classList.remove("hidden");
       pauseButton.classList.add("hidden");
       updateTimerDisplay();
     }
 
-    // Attach Events
     startButton.addEventListener("click", () => {
       isPaused = false;
       startTimer();
     });
     pauseButton.addEventListener("click", pauseTimer);
-    resetButton.addEventListener("click", resetTimer);
+    resetButton.addEventListener("click", () => resetTimer(true));
 
     [pomodoroButton, shortBreakButton, longBreakButton].forEach((button) => {
       button.addEventListener("click", () => {
@@ -3547,76 +4612,150 @@ function solve(input) {
           btn.classList.remove("active")
         );
         button.classList.add("active");
-        resetTimer();
+        resetTimer(true);
       });
     });
 
     updateTimerDisplay();
+
+    // ================= Study Tasks Logic =================
+    const taskInput = document.getElementById("pomodoro-task-input");
+    const addTaskBtn = document.getElementById("add-pomodoro-task-btn");
+    const taskListEl = document.getElementById("pomodoro-task-list");
+    const clearDoneBtn = document.getElementById("clear-completed-tasks-btn");
+
+    const renderPomodoroTasks = () => {
+      const tasks = getPomodoroTasks();
+      taskListEl.innerHTML = "";
+      if (tasks.length === 0) {
+        taskListEl.innerHTML = `<li style="text-align:center; color:var(--text-muted); font-size:0.82rem; padding:0.4rem;">No tasks yet. Add what you want to finish in this session!</li>`;
+        return;
+      }
+      tasks.forEach((t, idx) => {
+        const li = document.createElement("li");
+        li.className = `pomodoro-task-item ${t.done ? "done" : ""}`;
+        li.innerHTML = `
+          <label class="pomodoro-task-label">
+            <input type="checkbox" ${t.done ? "checked" : ""} data-task-toggle="${idx}" />
+            <span>${escapeHtml(t.text)}</span>
+          </label>
+          <button type="button" class="task-del-btn" data-task-del="${idx}" title="Remove task">
+            <i class="fas fa-times"></i>
+          </button>
+        `;
+        taskListEl.appendChild(li);
+      });
+
+      taskListEl.querySelectorAll("[data-task-toggle]").forEach((cb) => {
+        cb.addEventListener("change", () => {
+          const i = parseInt(cb.dataset.taskToggle, 10);
+          const tasksArr = getPomodoroTasks();
+          if (tasksArr[i]) {
+            tasksArr[i].done = cb.checked;
+            savePomodoroTasks(tasksArr);
+            renderPomodoroTasks();
+          }
+        });
+      });
+
+      taskListEl.querySelectorAll("[data-task-del]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const i = parseInt(btn.dataset.taskDel, 10);
+          const tasksArr = getPomodoroTasks();
+          tasksArr.splice(i, 1);
+          savePomodoroTasks(tasksArr);
+          renderPomodoroTasks();
+        });
+      });
+    };
+
+    const addNewPomodoroTask = () => {
+      const text = taskInput.value.trim();
+      if (!text) return;
+      const tasksArr = getPomodoroTasks();
+      tasksArr.push({ id: Date.now(), text, done: false });
+      savePomodoroTasks(tasksArr);
+      taskInput.value = "";
+      renderPomodoroTasks();
+    };
+
+    addTaskBtn?.addEventListener("click", addNewPomodoroTask);
+    taskInput?.addEventListener("keypress", (e) => {
+      if (e.key === "Enter") addNewPomodoroTask();
+    });
+    clearDoneBtn?.addEventListener("click", () => {
+      const remaining = getPomodoroTasks().filter((t) => !t.done);
+      savePomodoroTasks(remaining);
+      renderPomodoroTasks();
+    });
+    renderPomodoroTasks();
 
     // ================= Music Player =================
     const audioPlayer = document.getElementById("audio-player");
     const lofiBtn = document.getElementById("lofi-mode");
     const chillBtn = document.getElementById("chill-mode");
     const rainyBtn = document.getElementById("rainy-mode");
+    const equalizer = document.getElementById("music-equalizer");
+    const playPauseBtn = document.getElementById("play-pause-btn");
+    const volumeSlider = document.getElementById("music-volume");
 
-    // One track per mode (replace these with your real URLs)
     const tracks = {
       lofi: "music/lofi.mp3",
       chill: "music/cozy.mp3",
       rainy: "music/rain.mp3",
     };
 
-    let currentMode = "lofi";
+    let currentMode = prefs.musicMode || "lofi";
+    audioPlayer.src = tracks[currentMode] || tracks.lofi;
+    audioPlayer.volume = prefs.volume ?? 0.6;
+
+    volumeSlider?.addEventListener("input", () => {
+      const vol = parseFloat(volumeSlider.value);
+      audioPlayer.volume = vol;
+      prefs.volume = vol;
+      savePomodoroPrefs(prefs);
+    });
+
+    function syncPlayState(isPlaying) {
+      if (isPlaying) {
+        playPauseBtn.innerHTML = `<i class="fas fa-pause"></i> Pause Music`;
+        equalizer?.classList.add("playing");
+      } else {
+        playPauseBtn.innerHTML = `<i class="fas fa-play"></i> Play Music`;
+        equalizer?.classList.remove("playing");
+      }
+    }
 
     function switchMode(mode) {
       currentMode = mode;
+      prefs.musicMode = mode;
+      savePomodoroPrefs(prefs);
 
-      // Remove all active + theme classes
       [lofiBtn, chillBtn, rainyBtn].forEach((btn) =>
-        btn.classList.remove(
-          "active",
-          "lofi-active",
-          "chill-active",
-          "rainy-active"
-        )
+        btn.classList.remove("active", "lofi-active", "chill-active", "rainy-active")
       );
 
-      // Add active + theme class to selected mode
       if (mode === "lofi") lofiBtn.classList.add("active", "lofi-active");
       if (mode === "chill") chillBtn.classList.add("active", "chill-active");
       if (mode === "rainy") rainyBtn.classList.add("active", "rainy-active");
 
-      // Load track
       audioPlayer.src = tracks[mode];
-
-      // --- FIX STARTS HERE ---
-      // Force play immediately when user clicks a mode
-      audioPlayer.play();
-
-      // Force button text to say "Pause" so it stays in sync
-      const btn = document.getElementById("play-pause-btn");
-      if (btn) btn.textContent = "⏸️ Pause";
-      // --- FIX ENDS HERE ---
+      audioPlayer.play().then(() => syncPlayState(true)).catch(() => syncPlayState(false));
     }
-
-    const playPauseBtn = document.getElementById("play-pause-btn");
 
     playPauseBtn.addEventListener("click", () => {
       if (audioPlayer.paused) {
-        audioPlayer.play();
-        playPauseBtn.textContent = "⏸️ Pause";
+        if (!audioPlayer.src) audioPlayer.src = tracks[currentMode];
+        audioPlayer.play().then(() => syncPlayState(true)).catch(() => {});
       } else {
         audioPlayer.pause();
-        playPauseBtn.textContent = "▶️ Play";
+        syncPlayState(false);
       }
     });
 
     lofiBtn.addEventListener("click", () => switchMode("lofi"));
     chillBtn.addEventListener("click", () => switchMode("chill"));
     rainyBtn.addEventListener("click", () => switchMode("rainy"));
-
-    // Load default (Lofi)
-    //switchMode("lofi");
   };
 
   document.getElementById("pomodoro-link").addEventListener("click", (e) => {
@@ -3629,179 +4768,351 @@ function solve(input) {
   const chatbotToggle = document.getElementById("chatbot-toggle");
   const chatbotBox = document.getElementById("chatbot-box");
   const chatbotClose = document.getElementById("chatbot-close");
+  const chatbotClear = document.getElementById("chatbot-clear");
   const chatbotMessages = document.getElementById("chatbot-messages");
   const chatbotInput = document.getElementById("chatbot-input");
   const chatbotSend = document.getElementById("chatbot-send");
 
   const botIntents = {
     greetings: [
-      "Hello! 👋 How can I help you with IGDTUWHub?",
-      "Hi there! 😊 What would you like to know?",
-      "Hey! 👩‍💻 Need help navigating IGDTUWHub?",
+      "Hello! 👋 How can I help you navigate IGDTUWHub today?",
+      "Hi there! 😊 Ask me for notes, PYQs, CGPA calculator, roadmaps, or events!",
+      "Hey! 👩‍💻 Looking for study material, societies, or a focus timer?",
+    ],
+    help: [
+      "I can take you straight to Resources (Notes & PYQs), CGPA Calculator, Career Roadmaps, Societies, Pomodoro Timer, Event Calendar, or Study Break Games. Just type or tap a shortcut below!",
     ],
     roadmaps: [
       {
         text: "🚀 Taking you to the Career Roadmaps section!",
         action: () => {
-          // 1. Always render home to ensure the section exists
           renderHome();
-
-          // 2. Wait slightly longer (300ms) for the HTML to render, then scroll
           setTimeout(() => {
             const section = document.getElementById("roadmaps-section");
             if (section) {
               section.scrollIntoView({ behavior: "smooth", block: "start" });
             }
-          }, 300);
+          }, 250);
         },
       },
     ],
-
-    // ... other intents ...
-
     societies: [
       {
-        text: "🤝 Opening the Societies page for you!",
+        text: "🤝 Opening Student Societies for you!",
         action: () => {
-          // Call the function directly instead of simulating a click
           renderSocieties();
+          window.scrollTo({ top: 0, behavior: "smooth" });
         },
       },
     ],
-    // ADD THESE THREE NEW SECTIONS:
     okay: [
       "Glad to help!",
-      "Awesome!",
-      "Great! Let me know if you need anything else.",
+      "Awesome! Let me know if you need anything else.",
     ],
-    thanks: ["You're welcome! 😊", "Happy to help!", "No problem!"],
-    bye: ["Goodbye! 👋", "See you later!", "Have a great day!"],
-
-    // ... keep your existing resources, games, etc ...
+    thanks: ["You're welcome! 😊", "Happy to help!", "Anytime! Good luck with your studies!"],
+    bye: ["Goodbye! 👋 Have a productive day!", "See you soon!"],
     games: [
       {
-        text: "🎮 Opening the Games section for you!",
-        action: () => renderGames(),
+        text: "🎮 Opening Study Break Games for you!",
+        action: () => {
+          renderGames();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
       },
     ],
-
-    // UPDATE THIS: Direct call to renderSocieties()
-
-    // UPDATE THIS: Direct call to renderResources()
     resources: [
       {
-        text: "📚 Loading Resources...",
-        action: () => renderResources(),
+        text: "📚 Loading branch-wise Notes & PYQs...",
+        action: () => {
+          renderResources();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
       },
     ],
     cgpa: [
       {
-        text: "📊 Opening the CGPA Calculator...",
-        action: () => loadSection("notes-link"),
+        text: "📊 Opening the CGPA & Target Calculator...",
+        action: () => {
+          loadSection("notes-link");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
       },
     ],
     about: [
       {
-        text: "👩‍💻 Let me show you About Us.",
-        action: () => loadSection("about-us-link"),
+        text: "👩‍💻 Opening About Us & Feedback Form...",
+        action: () => {
+          loadSection("about-us-link");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
       },
     ],
     events: [
       {
-        text: "📅 Loading Events section now!",
-        action: () => loadSection("events-link"),
+        text: "📅 Opening the IGDTUW Event Calendar!",
+        action: () => {
+          loadSection("events-link");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
       },
     ],
     pomodoro: [
       {
-        text: "⏳ Taking you to Pomodoro Timer...",
-        action: () => loadSection("pomodoro-link"),
+        text: "⏳ Launching Pomodoro Timer & Focus Music...",
+        action: () => {
+          loadSection("pomodoro-link");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
+      },
+    ],
+    portals: [
+      {
+        text: "🏛️ Opening Official IGDTUW Portals (ERP, Main Website & Exam Seat Check)!",
+        action: () => openPortalsModal(),
+      },
+    ],
+    tools: [
+      {
+        text: "🧰 Opening Student Toolkit — Merge/Split/Compress PDFs, Image Compressor, QR Generator, ZIP Creator & Batch Renamer!",
+        action: () => {
+          renderToolkit("merge-pdf");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
       },
     ],
     fallback: [
-      "🤔 Sorry, I didn’t get that. Try asking about resources, games, CGPA calculator, or events.",
+      "🤔 I didn't quite catch that. Try 'tools', 'merge pdf', 'college links', 'ERP', 'notes', 'CGPA', 'societies', or 'pomodoro'!",
     ],
   };
 
   // --- Utility: Pick a random response from an intent ---
   const getRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
-  // --- Message UI ---
-  const addMessage = (sender, text) => {
-    const messageEl = document.createElement("div");
-    messageEl.style.marginBottom = "10px";
-    messageEl.style.padding = "8px";
-    messageEl.style.borderRadius = "10px";
-    messageEl.style.maxWidth = "80%";
+  // --- Message UI with IGDTUWHub Bot Avatar ---
+  const addMessage = (sender, text, matches = null) => {
+    const row = document.createElement("div");
+    row.className = `chat-msg-row ${sender}`;
 
-    if (sender === "user") {
-      messageEl.style.backgroundColor = "#4b89dc";
-      messageEl.style.color = "white";
-      messageEl.style.marginLeft = "auto";
-    } else {
-      messageEl.style.backgroundColor = "#2a2a2a";
-      messageEl.style.color = "white";
+    if (sender === "bot") {
+      const avatar = document.createElement("img");
+      avatar.src = "favicon.png";
+      avatar.alt = "IGDTUWBot";
+      avatar.className = "chat-bot-avatar";
+      row.appendChild(avatar);
     }
 
-    // FIX: support both string and object
-    messageEl.textContent = typeof text === "string" ? text : text.text;
+    const bubble = document.createElement("div");
+    bubble.className = `chat-bubble ${sender}`;
+    const textSpan = document.createElement("span");
+    textSpan.textContent = typeof text === "string" ? text : text.text;
+    bubble.appendChild(textSpan);
 
-    chatbotMessages.appendChild(messageEl);
+    if (sender === "bot" && Array.isArray(matches) && matches.length > 0) {
+      const linksWrap = document.createElement("div");
+      linksWrap.className = "chat-subject-links";
+      matches.slice(0, 4).forEach((m) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "chat-subject-link";
+        btn.textContent = `${m.subject} (${m.branchName} • ${m.semester})`;
+        btn.addEventListener("click", () => {
+          renderSubjectOptions(m.subject, m.branchId, m.year, m.semester);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        });
+        linksWrap.appendChild(btn);
+      });
+      bubble.appendChild(linksWrap);
+    }
+
+    row.appendChild(bubble);
+
+    chatbotMessages.appendChild(row);
     chatbotMessages.scrollTop = chatbotMessages.scrollHeight;
+  };
+
+  const showTypingIndicator = () => {
+    const row = document.createElement("div");
+    row.className = "chat-msg-row bot";
+    row.id = "chatbot-typing-row";
+
+    const avatar = document.createElement("img");
+    avatar.src = "favicon.png";
+    avatar.alt = "IGDTUWBot";
+    avatar.className = "chat-bot-avatar";
+    row.appendChild(avatar);
+
+    const bubble = document.createElement("div");
+    bubble.className = "chat-bubble bot";
+    bubble.innerHTML = `<span class="typing-dots"><span></span><span></span><span></span></span>`;
+    row.appendChild(bubble);
+
+    chatbotMessages.appendChild(row);
+    chatbotMessages.scrollTop = chatbotMessages.scrollHeight;
+  };
+
+  const removeTypingIndicator = () => {
+    document.getElementById("chatbot-typing-row")?.remove();
   };
 
   // --- Bot NLP Logic ---
   const getBotResponse = (userMessage) => {
-    const msg = userMessage.toLowerCase();
+    const msg = userMessage.toLowerCase().trim();
 
-    if (msg.match(/\b(hi|hello|hey)\b/)) return getRandom(botIntents.greetings);
-    if (msg.match(/\b(okay|ok|fine)\b/)) return getRandom(botIntents.okay);
-    if (msg.match(/\b(thank|thanks)\b/)) return getRandom(botIntents.thanks);
+    if (msg.match(/\b(hi|hello|hey|hii|hola)\b/)) return getRandom(botIntents.greetings);
+    if (msg.includes("help") || msg.includes("what can you do")) return getRandom(botIntents.help);
+    if (msg.match(/\b(okay|ok|fine|cool|nice)\b/)) return getRandom(botIntents.okay);
+    if (msg.match(/\b(thank|thanks|thx)\b/)) return getRandom(botIntents.thanks);
     if (msg.match(/\b(bye|goodbye|see ya)\b/)) return getRandom(botIntents.bye);
-    if (msg.includes("resource")) return getRandom(botIntents.resources);
-    if (msg.includes("cgpa") || msg.includes("gpa"))
+    if (msg.includes("resource") || msg.includes("note") || msg.includes("pyq") || msg.includes("syllabus") || msg.includes("branch"))
+      return getRandom(botIntents.resources);
+    if (msg.includes("cgpa") || msg.includes("sgpa") || msg.includes("gpa") || msg.includes("grade") || msg.includes("target"))
       return getRandom(botIntents.cgpa);
-    if (
-      msg.includes("career") ||
-      msg.includes("roadmap") ||
-      msg.includes("path")
-    )
+    if (msg.includes("career") || msg.includes("roadmap") || msg.includes("path"))
       return getRandom(botIntents.roadmaps);
-    if (msg.includes("game")) return getRandom(botIntents.games); // Keep this
-    // Checks for "society", "societies", or "club"
-    if (
-      msg.includes("society") ||
-      msg.includes("societies") ||
-      msg.includes("club")
-    )
+    if (msg.includes("game") || msg.includes("pong") || msg.includes("puzzle") || msg.includes("tic") || msg.includes("coding"))
+      return getRandom(botIntents.games);
+    if (msg.includes("society") || msg.includes("societies") || msg.includes("club"))
       return getRandom(botIntents.societies);
-    if (msg.includes("about")) return getRandom(botIntents.about);
-    if (msg.includes("event") || msg.includes("calendar"))
+    if (msg.includes("about") || msg.includes("team") || msg.includes("feedback") || msg.includes("contribute"))
+      return getRandom(botIntents.about);
+    if (msg.includes("event") || msg.includes("calendar") || msg.includes("holiday") || msg.includes("exam") || msg.includes("fest"))
       return getRandom(botIntents.events);
+    if (msg.includes("pomodoro") || msg.includes("timer") || msg.includes("focus") || msg.includes("music") || msg.includes("lofi"))
+      return getRandom(botIntents.pomodoro);
+    if (
+      msg.includes("erp") ||
+      msg.includes("seat") ||
+      msg.includes("portal") ||
+      msg.includes("college link") ||
+      msg.includes("igdtuw website") ||
+      msg.includes("main website") ||
+      msg.includes("login")
+    )
+      return getRandom(botIntents.portals);
 
-    // fallback
+    if (msg.includes("merge pdf") || (msg.includes("merge") && msg.includes("pdf")))
+      return {
+        text: "📄 Opening Merge PDF tool...",
+        action: () => {
+          renderToolkit("merge-pdf");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
+      };
+    if (msg.includes("split pdf") || (msg.includes("split") && msg.includes("pdf")))
+      return {
+        text: "✂️ Opening Split PDF tool...",
+        action: () => {
+          renderToolkit("split-pdf");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
+      };
+    if (msg.includes("compress pdf"))
+      return {
+        text: "🗜️ Opening Compress PDF tool...",
+        action: () => {
+          renderToolkit("compress-pdf");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
+      };
+    if (msg.includes("compress image") || msg.includes("resize image") || msg.includes("reduce image"))
+      return {
+        text: "🖼️ Opening Image Compressor & Resizer...",
+        action: () => {
+          renderToolkit("compress-image");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
+      };
+    if (msg.includes("image to pdf") || msg.includes("img to pdf") || msg.includes("jpg to pdf") || msg.includes("png to pdf"))
+      return {
+        text: "📑 Opening Image to PDF converter...",
+        action: () => {
+          renderToolkit("image-to-pdf");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
+      };
+    if (msg.includes("pdf to image") || msg.includes("pdf to png") || msg.includes("pdf to jpg"))
+      return {
+        text: "📸 Opening PDF to Image converter...",
+        action: () => {
+          renderToolkit("pdf-to-image");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
+      };
+    if (msg.includes("watermark") || msg.includes("stamp"))
+      return {
+        text: "🏷️ Opening Add Watermark tool for PDFs & Images...",
+        action: () => {
+          renderToolkit("watermark");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
+      };
+    if (msg.includes("qr") || msg.includes("qrcode"))
+      return {
+        text: "📱 Opening QR Code Generator...",
+        action: () => {
+          renderToolkit("qr-generator");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
+      };
+    if (msg.includes("zip") || msg.includes("archive"))
+      return {
+        text: "🗜️ Opening ZIP Creator...",
+        action: () => {
+          renderToolkit("zip-creator");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
+      };
+    if (msg.includes("rename") || msg.includes("renamer"))
+      return {
+        text: "✏️ Opening Batch File Renamer...",
+        action: () => {
+          renderToolkit("file-renamer");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
+      };
+    if (msg.includes("word count") || msg.includes("case converter") || msg.includes("character count"))
+      return {
+        text: "🔤 Opening Word Counter & Case Converter...",
+        action: () => {
+          renderToolkit("word-case");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        },
+      };
+    if (msg.includes("tool") || msg.includes("toolkit") || msg.includes("pdf"))
+      return getRandom(botIntents.tools);
+
+    const subjectMatches = searchAllSubjects(msg.replace(/^(find|search|open)\s+/i, ""));
+    if (subjectMatches.length > 0) {
+      return {
+        text: `📚 Found ${subjectMatches.length} matching subject(s):`,
+        matches: subjectMatches,
+      };
+    }
+
     return getRandom(botIntents.fallback);
   };
 
   // --- Send Message ---
   const sendMessage = () => {
-    const userMessage = chatbotInput.value;
-    if (userMessage.trim() === "") return;
+    const userMessage = chatbotInput.value.trim();
+    if (!userMessage) return;
     addMessage("user", userMessage);
     chatbotInput.value = "";
 
+    removeTypingIndicator();
+    showTypingIndicator();
+
     setTimeout(() => {
+      removeTypingIndicator();
       const botResponse = getBotResponse(userMessage);
 
       if (typeof botResponse === "string") {
-        // Normal text response
         addMessage("bot", botResponse);
       } else if (botResponse && typeof botResponse === "object") {
-        // Advanced response with action
-        addMessage("bot", botResponse.text);
+        addMessage("bot", botResponse.text, botResponse.matches || null);
         if (botResponse.action) botResponse.action();
       }
-    }, 500);
+    }, 360);
   };
   const handleRouting = () => {
     const hash = window.location.hash;
@@ -3823,6 +5134,7 @@ function solve(input) {
     else if (mainPage === "cgpa") renderPerformance(false);
     else if (mainPage === "events") renderEventCalendar(false);
     else if (mainPage === "pomodoro") renderPomodoro(false);
+    else if (mainPage === "tools") renderToolkit(parts[1] || "merge-pdf", false);
     else if (mainPage === "about") renderAboutUs(false);
     // Specific fix for Roadmaps: if hash is #roadmaps, go home and scroll
     else if (mainPage === "roadmaps") {
@@ -3873,6 +5185,7 @@ function solve(input) {
       else if (s.page === "about") renderAboutUs(false);
       else if (s.page === "events") renderEventCalendar(false);
       else if (s.page === "pomodoro") renderPomodoro(false);
+      else if (s.page === "tools") renderToolkit(s.tool || "merge-pdf", false);
       else if (s.page === "roadmap-detail") renderRoadmapDetails(s.key);
       else if (s.page === "years") renderBranchYears(s.branchId, false);
       else if (s.page === "semesters")
@@ -3893,18 +5206,56 @@ function solve(input) {
     }
   });
 
+  const portalsModal = document.getElementById("college-links-modal");
+  const portalsModalClose = document.getElementById("portals-modal-close");
+  const portalsModalOverlay = document.getElementById("portals-modal-overlay");
+  const footerPortalsLink = document.getElementById("footer-portals-link");
+
+  const openPortalsModal = () => {
+    portalsModal?.classList.add("open");
+  };
+
+  const closePortalsModal = () => {
+    portalsModal?.classList.remove("open");
+  };
+
+  portalsModalClose?.addEventListener("click", closePortalsModal);
+  portalsModalOverlay?.addEventListener("click", closePortalsModal);
+  footerPortalsLink?.addEventListener("click", (e) => {
+    e.preventDefault();
+    openPortalsModal();
+  });
+
   // --- Initial Page Load ---
   handleRouting();
   // --- Event Listeners ---
-  chatbotToggle.addEventListener("click", () => {
-    const isVisible = chatbotBox.style.display === "flex";
-    chatbotBox.style.display = isVisible ? "none" : "flex";
-    if (!isVisible) {
-      addMessage("bot", "👋 Hi! I'm your assistant. How can I help you today?");
+  const setChatbotOpen = (open) => {
+    chatbotBox.classList.toggle("open", open);
+    chatbotToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      if (chatbotMessages.children.length === 0) {
+        addMessage("bot", "👋 Hi! I'm IGDTUWBot. Tap a shortcut below or ask me for notes, PYQs, CGPA, or events!");
+      }
+      setTimeout(() => chatbotInput?.focus(), 180);
     }
+  };
+
+  chatbotToggle.addEventListener("click", () => {
+    setChatbotOpen(!chatbotBox.classList.contains("open"));
   });
   chatbotClose.addEventListener("click", () => {
-    chatbotBox.style.display = "none";
+    setChatbotOpen(false);
+  });
+  chatbotClear?.addEventListener("click", () => {
+    chatbotMessages.innerHTML = "";
+    addMessage("bot", "👋 Chat cleared! How can I help you navigate IGDTUWHub?");
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (portalsModal?.classList.contains("open")) closePortalsModal();
+      if (chatbotBox.classList.contains("open")) setChatbotOpen(false);
+      closeMobileMenu();
+    }
   });
   chatbotSend.addEventListener("click", sendMessage);
   chatbotInput.addEventListener("keypress", (e) => {
@@ -3912,6 +5263,102 @@ function solve(input) {
       sendMessage();
     }
   });
+  document.querySelectorAll("#chatbot-quick-chips .chat-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      chatbotInput.value = chip.dataset.msg;
+      sendMessage();
+    });
+  });
+
+  // --- PWA Service Worker & Install Prompt ---
+  if ("serviceWorker" in navigator && window.location.protocol !== "file:") {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+
+  let deferredInstallPrompt = null;
+  const installAppBtn = document.getElementById("install-app-btn");
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (installAppBtn) {
+      installAppBtn.style.display = "inline-flex";
+    }
+  });
+
+  installAppBtn?.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    installAppBtn.style.display = "none";
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    if (installAppBtn) installAppBtn.style.display = "none";
+  });
+
+  // --- ScreenNote Chrome Extension Delayed Popup & Details Modal ---
+  const screenNoteToast = document.getElementById("screennote-toast-popup");
+  const screenNoteToastClose = document.getElementById("screennote-toast-close");
+  const screenNoteToastMore = document.getElementById("screennote-toast-more");
+  const screenNoteModal = document.getElementById("screennote-modal");
+
+  const openScreenNoteModal = () => {
+    if (!screenNoteModal) return;
+    screenNoteModal.classList.add("open");
+    document.body.style.overflow = "hidden";
+  };
+
+  const closeScreenNoteModal = () => {
+    if (!screenNoteModal) return;
+    screenNoteModal.classList.remove("open");
+    document.body.style.overflow = "";
+  };
+
+  screenNoteModal?.querySelectorAll("[data-sn-close]").forEach((el) => {
+    el.addEventListener("click", closeScreenNoteModal);
+  });
+
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("#home-screennote-details")) {
+      openScreenNoteModal();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && screenNoteModal?.classList.contains("open")) {
+      closeScreenNoteModal();
+    }
+  });
+
+  if (screenNoteToast) {
+    const dismissScreenNoteToast = () => {
+      screenNoteToast.classList.remove("visible");
+    };
+
+    try {
+      if (!sessionStorage.getItem("igdtuw_screennote_seen")) {
+        sessionStorage.setItem("igdtuw_screennote_seen", "1");
+        setTimeout(() => {
+          screenNoteToast.classList.add("visible");
+        }, 3500);
+      }
+    } catch {
+      setTimeout(() => {
+        screenNoteToast.classList.add("visible");
+      }, 3500);
+    }
+
+    screenNoteToastClose?.addEventListener("click", dismissScreenNoteToast);
+    screenNoteToastMore?.addEventListener("click", () => {
+      dismissScreenNoteToast();
+      openScreenNoteModal();
+    });
+  }
 }); // End of DOMContentLoaded
 
 
