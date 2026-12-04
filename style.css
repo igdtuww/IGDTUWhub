@@ -2276,8 +2276,16 @@ td input:focus {
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-card);
+  width: 100%;
   max-width: 500px;
   margin: 0 auto;
+  box-sizing: border-box;
+}
+
+@media (max-width: 540px) {
+  .pomodoro-card {
+    padding: 1.5rem 1.05rem;
+  }
 }
 
 .session-selector {
@@ -2537,6 +2545,10 @@ td input:focus {
   padding-top: 1.5rem;
   border-top: 1px solid var(--border-subtle);
   text-align: left;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .pomodoro-tasks-header {
@@ -2570,12 +2582,19 @@ td input:focus {
 
 .task-input-row {
   display: flex;
+  align-items: stretch;
   gap: 0.5rem;
   margin-bottom: 0.75rem;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .task-input-row input {
-  flex: 1;
+  flex: 1 1 0%;
+  min-width: 0;
+  width: 0;
+  box-sizing: border-box;
   padding: 0.55rem 0.85rem;
   border-radius: 6px;
   border: 1px solid #3a3a3a;
@@ -2591,6 +2610,8 @@ td input:focus {
 }
 
 .task-add-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
   background-color: var(--accent-blue);
   color: #fff;
   border: none;
@@ -2600,6 +2621,21 @@ td input:focus {
   font-size: 0.86rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+@media (max-width: 360px) {
+  .task-input-row {
+    flex-wrap: wrap;
+  }
+
+  .task-input-row input {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .task-add-btn {
+    width: 100%;
+  }
 }
 
 .task-add-btn:hover {
@@ -2668,6 +2704,15 @@ td input:focus {
   margin-top: 2rem;
   padding-top: 1.5rem;
   border-top: 1px solid var(--border-subtle);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+#spotify-embed-container iframe {
+  max-width: 100%;
+  display: block;
 }
 
 .music-section h3 {
