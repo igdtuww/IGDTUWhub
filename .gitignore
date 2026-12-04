@@ -1,0 +1,10 @@
+# Environment & local secrets (never commit if added later)
+.env
+.env.*
+*.env
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

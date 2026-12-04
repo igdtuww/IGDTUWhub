@@ -2065,6 +2065,60 @@ td input:focus {
   border-color: rgba(214, 51, 132, 0.35);
 }
 
+@media (max-width: 640px) {
+  .table-container {
+    overflow-x: visible;
+  }
+  #cgpa-table,
+  #cgpa-table tbody {
+    display: block;
+    width: 100%;
+  }
+  #cgpa-table thead {
+    display: none;
+  }
+  #cgpa-table tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 0.85rem;
+    margin-bottom: 0.75rem;
+  }
+  #cgpa-table td {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding: 0;
+    border-bottom: none;
+    min-width: 0;
+  }
+  #cgpa-table td::before {
+    content: attr(data-label);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--text-secondary);
+  }
+  #cgpa-table td:nth-child(1) {
+    grid-column: 1 / -1;
+  }
+  #cgpa-table td:nth-child(4) {
+    align-items: flex-start;
+    justify-content: center;
+  }
+  #cgpa-table td:nth-child(5) {
+    align-items: flex-end;
+    justify-content: flex-end;
+  }
+  #cgpa-table td:nth-child(5)::before {
+    display: none;
+  }
+}
+
 .calc-status-banner {
   margin-top: 1rem;
   padding: 0.75rem 1rem;
@@ -3083,6 +3137,97 @@ td input:focus {
 .custom-feedback-form textarea {
   resize: vertical;
   min-height: 100px;
+}
+
+.notes-upload-box {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.9rem 1rem;
+  background-color: #1a1d24;
+  border: 1.5px dashed #3a404d;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.notes-upload-box:hover,
+.notes-upload-box.has-file {
+  border-color: var(--accent-blue);
+  background-color: rgba(75, 137, 220, 0.08);
+}
+
+.notes-upload-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background-color: rgba(75, 137, 220, 0.14);
+  color: var(--accent-blue);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.notes-upload-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.notes-upload-text strong {
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notes-upload-text span {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.notes-file-selected {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-top: 0.45rem;
+  padding: 0.48rem 0.75rem;
+  border-radius: 8px;
+  background-color: rgba(75, 137, 220, 0.12);
+  border: 1px solid rgba(75, 137, 220, 0.3);
+  color: #e8e8e8;
+  font-size: 0.82rem;
+}
+
+.notes-file-selected span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notes-file-remove {
+  background: transparent;
+  border: none;
+  color: #ec5fa5;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.notes-file-remove:hover {
+  color: #fff;
 }
 
 .submit-feedback-btn {

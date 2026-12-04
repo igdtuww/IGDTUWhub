@@ -45,6 +45,11 @@
     <link rel="stylesheet" href="style.css" />
     <link rel="manifest" href="manifest.json" />
     <meta name="theme-color" content="#1e1e1e" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="IGDTUWHub" />
+    <link rel="apple-touch-icon" sizes="180x180" href="images/icons/apple-touch-icon.png" />
     <link rel="icon" type="image/png" href="favicon.png" />
   </head>
   <body>
@@ -174,6 +179,43 @@
             </div>
             <span class="portal-open-pill">Open <i class="fas fa-arrow-right portal-pill-arrow"></i></span>
           </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- iPhone / iOS Install App Instructions Modal -->
+    <div id="ios-install-modal" class="portals-modal" role="dialog" aria-modal="true" aria-labelledby="ios-install-title">
+      <div class="portals-modal-overlay" id="ios-install-overlay"></div>
+      <div class="portals-modal-card">
+        <div class="portals-modal-header">
+          <div class="portals-modal-title-wrap">
+            <img src="images/icons/apple-touch-icon.png" alt="IGDTUWHub" class="portals-modal-logo" />
+            <div>
+              <h3 id="ios-install-title">Install IGDTUWHub on iPhone</h3>
+              <p>Add to your iPhone Home Screen in 2 quick steps</p>
+            </div>
+          </div>
+          <button type="button" id="ios-install-close" class="portals-modal-close" aria-label="Close modal">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+
+        <div class="portals-modal-list">
+          <div class="portal-modal-item" style="cursor: default;">
+            <div class="portal-icon-box blue"><i class="fas fa-share-square"></i></div>
+            <div class="portal-item-info">
+              <span class="portal-item-title">1. Open in Safari &amp; tap Share</span>
+              <span class="portal-item-desc">Tap the Share icon at the bottom of Safari (if using Instagram/Chrome, choose Open in Safari first).</span>
+            </div>
+          </div>
+
+          <div class="portal-modal-item" style="cursor: default;">
+            <div class="portal-icon-box green"><i class="fas fa-plus-square"></i></div>
+            <div class="portal-item-info">
+              <span class="portal-item-title">2. Tap &ldquo;Add to Home Screen&rdquo;</span>
+              <span class="portal-item-desc">Scroll down in the Share sheet, tap Add to Home Screen, then tap Add in the top corner.</span>
+            </div>
+          </div>
         </div>
       </div>
     </div>

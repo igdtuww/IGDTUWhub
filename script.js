@@ -8,6 +8,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const DEFAULT_TITLE = document.title;
   const setActiveNav = (activeId) => {
+    window.__stopPomodoroSynth?.();
     document.title = DEFAULT_TITLE;
     navLinks.forEach((link) => {
       link.classList.toggle("active", link.id === activeId);
@@ -1230,58 +1231,107 @@ function solve(input) {
 
     loadNotes();
   };
-  const renderRoadmapDetails = (roadmapKey) => {
+  const renderRoadmapDetails = (roadmapKey, addToHistory = true) => {
     const data = roadmapData[roadmapKey];
-    if (!data) return;
+    if (!data) {
+      renderHome(false);
+      return;
+    }
 
-    // Push to history so back button works
-    history.pushState(
-      { page: "roadmap-detail", key: roadmapKey },
-      "",
-      `#roadmap/${roadmapKey}`
-    );
+    setActiveNav("home-link");
+    if (addToHistory) {
+      history.pushState(
+        { page: "roadmap-detail", key: roadmapKey },
+        "",
+        `#roadmap/${roadmapKey}`
+      );
+    }
 
-    const timelineHtml = data.steps
+    const stepsHtml = (data.steps || [])
       .map(
         (step, index) => `
-        <div class="timeline-item" style="animation: fadeIn 0.5s ease forwards; animation-delay: ${
-          index * 0.1
-        }s; opacity: 0;">
-            <div class="timeline-title">${index + 1}. ${step.title}</div>
-            <div class="timeline-desc">${step.desc}</div>
+        <div class="card" style="padding: 1.1rem 1.25rem; margin-bottom: 0.75rem;">
+            <strong style="color: var(--accent-blue); font-size: 0.85rem;">Phase ${index + 1}${step.duration ? ` · ${escapeHtml(step.duration)}` : ""}</strong>
+            <div style="color: #fff; font-weight: 600; margin: 0.2rem 0;">${escapeHtml(step.title)}</div>
+            <div style="color: var(--text-secondary); font-size: 0.9rem;">${escapeHtml(step.desc)}</div>
         </div>
     `
       )
       .join("");
 
+    const youtubeHtml = (data.youtube || [])
+      .map(
+        (ch) => `
+        <a href="${escapeHtml(ch.url)}" target="_blank" rel="noopener noreferrer" class="pinned-card" style="text-decoration: none;">
+            <div class="pinned-card-text">
+                <span class="pinned-card-title">${escapeHtml(ch.name)}</span>
+                <span class="pinned-card-meta">${escapeHtml(ch.focus)}</span>
+            </div>
+            <i class="fab fa-youtube" style="color: #ff4d4f; font-size: 1.15rem;"></i>
+        </a>
+    `
+      )
+      .join("");
+
+    const resourcesHtml = (data.resources || [])
+      .map(
+        (res) => `
+        <a href="${escapeHtml(res.url)}" target="_blank" rel="noopener noreferrer" class="pinned-card" style="text-decoration: none;">
+            <div class="pinned-card-text">
+                <span class="pinned-card-title">${escapeHtml(res.name)}</span>
+                <span class="pinned-card-meta">${escapeHtml(res.type)}</span>
+            </div>
+            <i class="fas fa-external-link-alt" style="color: var(--accent-blue); font-size: 0.85rem;"></i>
+        </a>
+    `
+      )
+      .join("");
+
     dynamicContent.innerHTML = `
-        <section class="section">
-            <h2 style="margin-bottom: 0.5rem;">${data.title} Path</h2>
-            <p style="text-align: center; color: #a0a0a0; margin-bottom: 2rem;">Follow these steps to master the skill.</p>
-            
-            <div class="timeline-container">
-                ${timelineHtml}
+        <section class="section section-animate">
+            <div class="breadcrumb-bar">
+                <span class="breadcrumb-link" id="roadmap-crumb-home">Home</span>
+                <i class="fas fa-chevron-right breadcrumb-sep"></i>
+                <span class="breadcrumb-current">${escapeHtml(data.title)}</span>
             </div>
 
+            <h2>${escapeHtml(data.title)}</h2>
+            <p class="section-subtitle">${escapeHtml(data.tagline || "")}</p>
+
+            <div style="display: flex; justify-content: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 2rem;">
+                ${
+                  data.pdf
+                    ? `<a href="${escapeHtml(data.pdf)}" target="_blank" rel="noopener noreferrer" class="game-back-btn" style="text-decoration: none; background-color: var(--accent-blue); color: #fff; border-color: var(--accent-blue);">
+                        <i class="fas fa-file-pdf"></i> Open PDF Guide
+                       </a>`
+                    : ""
+                }
+                ${
+                  data.externalRoadmap
+                    ? `<a href="${escapeHtml(data.externalRoadmap.url)}" target="_blank" rel="noopener noreferrer" class="game-back-btn" style="text-decoration: none;">
+                        <i class="fas fa-map-signs"></i> ${escapeHtml(data.externalRoadmap.label)}
+                       </a>`
+                    : ""
+                }
+            </div>
+
+            ${stepsHtml}
+
+            <h3 style="color: #fff; margin: 1.75rem 0 0.85rem 0;">Best YouTube Channels</h3>
+            <div class="pinned-grid">${youtubeHtml}</div>
+
+            <h3 style="color: #fff; margin: 1.75rem 0 0.85rem 0;">Practice Sites &amp; Docs</h3>
+            <div class="pinned-grid">${resourcesHtml}</div>
+
             <div style="text-align: center; margin-top: 2rem;">
-                <button class="game-back-btn" id="back-to-home-btn">Back to Home</button>
+                <button type="button" class="game-back-btn" id="back-to-home-btn">Back to Home</button>
             </div>
         </section>
     `;
 
-    // Add animation keyframes dynamically if not in CSS
-    const style = document.createElement("style");
-    style.innerHTML = `
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-    `;
-    document.head.appendChild(style);
-
-    document
-      .getElementById("back-to-home-btn")
-      .addEventListener("click", () => renderHome());
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    document.getElementById("back-to-home-btn")?.addEventListener("click", () => renderHome());
+    document.getElementById("roadmap-crumb-home")?.addEventListener("click", () => renderHome());
   };
 
   // Function to render the CGPA calculator
@@ -1444,12 +1494,14 @@ function solve(input) {
     });
   };
 
-  const renderAboutUs = (addToHistory = true) => {
+  const renderAboutUs = (addToHistory = true, preselectTopic = null) => {
     setActiveNav("about-us-link");
     // 1. History Logic
     if (addToHistory) {
-      history.pushState({ page: "about" }, "", "#about");
+      history.pushState({ page: "about", topic: preselectTopic || null }, "", preselectTopic === "Share Notes / PYQs" ? "#about/share-notes" : "#about");
     }
+
+    const activeTopic = preselectTopic || "General Feedback";
 
     // 2. The Content
     dynamicContent.innerHTML = `
@@ -1501,16 +1553,17 @@ function solve(input) {
                 <h3 class="feedback-title">Feedback Form</h3>
                 <p style="text-align: center; color: var(--text-secondary); margin: 0 0 1.5rem 0; font-size: 0.94rem;">Have suggestions, bugs to report, or notes to share? We would love to hear from you!</p>
                 
-                <form id="feedback-form-ajax" action="https://formspree.io/f/mangjylp" method="POST" class="custom-feedback-form">
-                    <input type="hidden" id="feedback-topic" name="topic" value="General Feedback">
+                <form id="feedback-form-ajax" action="https://api.web3forms.com/submit" method="POST" class="custom-feedback-form">
+                    <input type="hidden" name="access_key" value="2e0d3ded-0ce3-467e-b75a-9344fed9214f">
+                    <input type="hidden" id="feedback-topic" name="topic" value="${escapeHtml(activeTopic)}">
 
                     <div class="form-group">
                         <label>Topic</label>
                         <div class="feedback-topic-pills" id="feedback-topic-pills">
-                            <button type="button" class="topic-pill active" data-topic="General Feedback">General</button>
-                            <button type="button" class="topic-pill" data-topic="Share Notes / PYQs">Share Notes / PYQs</button>
-                            <button type="button" class="topic-pill" data-topic="Bug Report">Report Bug</button>
-                            <button type="button" class="topic-pill" data-topic="Feature Idea">Feature Idea</button>
+                            <button type="button" class="topic-pill ${activeTopic === "General Feedback" ? "active" : ""}" data-topic="General Feedback">General</button>
+                            <button type="button" class="topic-pill ${activeTopic === "Share Notes / PYQs" ? "active" : ""}" data-topic="Share Notes / PYQs">Share Notes / PYQs</button>
+                            <button type="button" class="topic-pill ${activeTopic === "Bug Report" ? "active" : ""}" data-topic="Bug Report">Report Bug</button>
+                            <button type="button" class="topic-pill ${activeTopic === "Feature Idea" ? "active" : ""}" data-topic="Feature Idea">Feature Idea</button>
                         </div>
                     </div>
 
@@ -1524,9 +1577,37 @@ function solve(input) {
                         <input type="email" id="email" name="email" placeholder="your.email@example.com"> 
                     </div>
 
+                    <div id="notes-upload-fields" style="display: ${activeTopic === "Share Notes / PYQs" ? "block" : "none"};">
+                        <div class="form-group">
+                            <label for="notes-subject-info">Subject, Branch &amp; Semester</label>
+                            <input type="text" id="notes-subject-info" name="subjectInfo" placeholder="e.g. DCN — IT Sem 4 (Notes / PYQs)">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="notes-drive-link">Google Drive Link <span style="font-size:0.8rem; color:var(--text-muted);">(Optional)</span></label>
+                            <input type="url" id="notes-drive-link" name="driveLink" placeholder="https://drive.google.com/...">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="notes-file-input">Upload PDF / Notes File <span style="font-size:0.8rem; color:var(--text-muted);">(Optional, up to 15 MB)</span></label>
+                            <label for="notes-file-input" class="notes-upload-box" id="notes-upload-box">
+                                <span class="notes-upload-icon"><i class="fas fa-cloud-upload-alt"></i></span>
+                                <span class="notes-upload-text">
+                                    <strong id="notes-file-title">Click to choose PDF or Notes file</strong>
+                                    <span id="notes-file-meta">PDF, DOC, PPT, ZIP or images &bull; Saved directly to IGDTUWHub Drive</span>
+                                </span>
+                            </label>
+                            <input type="file" id="notes-file-input" accept=".pdf,.doc,.docx,.ppt,.pptx,.zip,.png,.jpg,.jpeg" hidden />
+                            <div id="notes-file-pill" class="notes-file-selected" style="display:none;">
+                                <span id="notes-file-pill-name"></span>
+                                <button type="button" id="notes-file-clear" class="notes-file-remove"><i class="fas fa-times"></i> Remove</button>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="form-group">
-                        <label for="message">Message</label>
-                        <textarea id="message" name="message" placeholder="Share your feedback, drive link, or suggestions..." rows="4" maxlength="500" required></textarea>
+                        <label for="message">Message <span id="message-opt-label" style="font-size:0.8rem; color:var(--text-muted);">${activeTopic === "Share Notes / PYQs" ? "(Optional if PDF/link attached)" : ""}</span></label>
+                        <textarea id="message" name="message" placeholder="Share your feedback, drive link, or suggestions..." rows="4" maxlength="500"></textarea>
                         <div class="textarea-meta-row">
                             <span>Your message goes directly to the IGDTUWHub team.</span>
                             <span id="message-char-count">0 / 500</span>
@@ -1542,15 +1623,82 @@ function solve(input) {
         </section>
     `;
 
+    // Paste your deployed Google Apps Script Web App URL here (see google-apps-script/README.md)
+    const NOTES_UPLOAD_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbye2HfhMhzm8g96wGOHIonEtn9k2rHGAashD3kE3R6p8U_HnU446d95qoaC-TCXgwg/exec";
+    const MAX_NOTES_FILE_BYTES = 15 * 1024 * 1024;
+
+    if (preselectTopic) {
+      setTimeout(() => {
+        document.getElementById("feedback-form-ajax")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        document.getElementById("name")?.focus();
+      }, 120);
+    }
+
     // Topic pill selection & live character count
     const topicInput = document.getElementById("feedback-topic");
+    const notesUploadFields = document.getElementById("notes-upload-fields");
+    const msgOptLabel = document.getElementById("message-opt-label");
     document.querySelectorAll("#feedback-topic-pills .topic-pill").forEach((pill) => {
       pill.addEventListener("click", () => {
         document.querySelectorAll("#feedback-topic-pills .topic-pill").forEach((p) => p.classList.remove("active"));
         pill.classList.add("active");
-        if (topicInput) topicInput.value = pill.dataset.topic;
+        const topic = pill.dataset.topic;
+        if (topicInput) topicInput.value = topic;
+        const isNotes = topic === "Share Notes / PYQs";
+        if (notesUploadFields) notesUploadFields.style.display = isNotes ? "block" : "none";
+        if (msgOptLabel) msgOptLabel.textContent = isNotes ? "(Optional if PDF/link attached)" : "";
       });
     });
+
+    const notesUploadBox = document.getElementById("notes-upload-box");
+    const notesFileInput = document.getElementById("notes-file-input");
+    const notesFileClear = document.getElementById("notes-file-clear");
+    const notesFileTitle = document.getElementById("notes-file-title");
+    const notesFileMeta = document.getElementById("notes-file-meta");
+    const notesFilePill = document.getElementById("notes-file-pill");
+    const notesFilePillName = document.getElementById("notes-file-pill-name");
+
+    const resetFileBadge = () => {
+      if (notesFileInput) notesFileInput.value = "";
+      if (notesFilePill) notesFilePill.style.display = "none";
+      if (notesUploadBox) notesUploadBox.classList.remove("has-file");
+      if (notesFileTitle) notesFileTitle.textContent = "Click to choose PDF or Notes file";
+      if (notesFileMeta) {
+        notesFileMeta.style.color = "";
+        notesFileMeta.textContent = "PDF, DOC, PPT, ZIP or images • Saved directly to IGDTUWHub Drive";
+      }
+    };
+
+    notesFileInput?.addEventListener("change", () => {
+      const file = notesFileInput.files?.[0];
+      if (!file) {
+        resetFileBadge();
+        return;
+      }
+      if (file.size > MAX_NOTES_FILE_BYTES) {
+        if (notesFileMeta) {
+          notesFileMeta.style.color = "#ff6b6b";
+          notesFileMeta.textContent = `File is ${(file.size / (1024 * 1024)).toFixed(1)} MB (max 15 MB). Please upload to Google Drive and paste the link above.`;
+        }
+        notesFileInput.value = "";
+        if (notesFilePill) notesFilePill.style.display = "none";
+        if (notesUploadBox) notesUploadBox.classList.remove("has-file");
+        return;
+      }
+      const sizeText = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+      if (notesUploadBox) notesUploadBox.classList.add("has-file");
+      if (notesFileTitle) notesFileTitle.textContent = file.name;
+      if (notesFileMeta) {
+        notesFileMeta.style.color = "var(--accent-blue)";
+        notesFileMeta.textContent = `Ready to upload (${sizeText})`;
+      }
+      if (notesFilePill && notesFilePillName) {
+        notesFilePillName.textContent = `${file.name} (${sizeText})`;
+        notesFilePill.style.display = "flex";
+      }
+    });
+
+    notesFileClear?.addEventListener("click", resetFileBadge);
 
     const msgTextarea = document.getElementById("message");
     const charCountEl = document.getElementById("message-char-count");
@@ -1558,49 +1706,141 @@ function solve(input) {
       if (charCountEl) charCountEl.textContent = `${msgTextarea.value.length} / 500`;
     });
 
-    // 3. AJAX Submission Logic
+    const readFileBase64 = (file) =>
+      new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || "");
+          const commaIdx = result.indexOf(",");
+          resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+        };
+        reader.onerror = () => reject(new Error("Could not read selected file."));
+        reader.readAsDataURL(file);
+      });
+
+    // 3. AJAX Submission Logic (Google Apps Script for Notes/PDFs + Web3Forms for Feedback)
     const form = document.getElementById("feedback-form-ajax");
     const status = document.getElementById("form-status");
 
     if (form) {
-      form.addEventListener("submit", function (ev) {
+      form.addEventListener("submit", async function (ev) {
         ev.preventDefault();
-        const btn = form.querySelector("button[type='submit']");
-        const originalText = btn.innerHTML;
-        btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Sending...`;
-        btn.disabled = true;
+        const selectedFile = notesFileInput?.files?.[0] || null;
+        const driveLinkVal = (document.getElementById("notes-drive-link")?.value || "").trim();
+        const subjectInfoVal = (document.getElementById("notes-subject-info")?.value || "").trim();
+        const messageVal = (msgTextarea?.value || "").trim();
+        const topicVal = topicInput?.value || "General Feedback";
+
         status.className = "form-status-box";
         status.textContent = "";
 
-        const data = new FormData(form);
-        fetch(form.action, {
-          method: form.method,
-          body: data,
-          headers: { Accept: "application/json" },
-        })
-          .then((response) => {
-            if (response.ok) {
+        if (!messageVal && !selectedFile && !driveLinkVal) {
+          status.textContent = "Please enter a message, attach a PDF, or paste a Google Drive link.";
+          status.className = "form-status-box error";
+          return;
+        }
+
+        if (selectedFile && !NOTES_UPLOAD_SCRIPT_URL) {
+          status.textContent =
+            "PDF upload endpoint is not connected yet — paste your Google Drive link above, or deploy google-apps-script/Code.gs and add its URL in script.js.";
+          status.className = "form-status-box error";
+          return;
+        }
+
+        const btn = form.querySelector("button[type='submit']");
+        const originalText = btn.innerHTML;
+        btn.innerHTML = `<i class="fas fa-spinner fa-spin"></i> ${selectedFile ? "Uploading..." : "Sending..."}`;
+        btn.disabled = true;
+
+        try {
+          const useAppsScript =
+            Boolean(NOTES_UPLOAD_SCRIPT_URL) &&
+            (Boolean(selectedFile) || topicVal === "Share Notes / PYQs");
+
+          if (useAppsScript) {
+            const payload = {
+              topic: topicVal,
+              name: (document.getElementById("name")?.value || "").trim(),
+              email: (document.getElementById("email")?.value || "").trim(),
+              subjectInfo: subjectInfoVal,
+              driveLink: driveLinkVal,
+              message: messageVal,
+            };
+            if (selectedFile) {
+              payload.fileName = selectedFile.name;
+              payload.mimeType = selectedFile.type || "application/pdf";
+              payload.fileBase64 = await readFileBase64(selectedFile);
+            }
+
+            const isFileOrigin = window.location.protocol === "file:";
+            // Intentionally omit Content-Type header so browser uses text/plain without CORS preflight
+            const resp = await fetch(NOTES_UPLOAD_SCRIPT_URL, {
+              method: "POST",
+              mode: isFileOrigin ? "no-cors" : "cors",
+              body: JSON.stringify(payload),
+            });
+            if (isFileOrigin && resp.type === "opaque") {
               form.reset();
+              resetFileBadge();
+              if (charCountEl) charCountEl.textContent = "0 / 500";
+              status.textContent = selectedFile
+                ? "PDF uploaded! Thank you for helping improve IGDTUWHub."
+                : "Submitted! Thanks for helping improve IGDTUWHub.";
+              status.className = "form-status-box success";
+            } else {
+              const resJson = await resp.json().catch(() => ({ ok: resp.ok }));
+              if (resp.ok && resJson.ok !== false) {
+                form.reset();
+                resetFileBadge();
+                if (charCountEl) charCountEl.textContent = "0 / 500";
+                status.textContent = selectedFile
+                  ? "PDF uploaded to Drive and emailed to the IGDTUWHub team! Thank you!"
+                  : "Submitted! Thanks for helping improve IGDTUWHub.";
+                status.className = "form-status-box success";
+              } else {
+                status.textContent = resJson.error || "Upload failed. Please try pasting a Drive link instead.";
+                status.className = "form-status-box error";
+              }
+            }
+          } else {
+            const data = new FormData(form);
+            const nameVal = (data.get("name") || "").toString().trim();
+            const emailVal = (data.get("email") || "").toString().trim();
+            if (!emailVal) data.delete("email");
+            data.delete("subjectInfo");
+            data.delete("driveLink");
+            data.set("subject", `[IGDTUWHub] ${topicVal}`);
+            data.set("from_name", nameVal ? `${nameVal} via IGDTUWHub` : "IGDTUWHub Visitor");
+
+            const response = await fetch(form.action, {
+              method: form.method,
+              body: data,
+              headers: { Accept: "application/json" },
+            });
+            const respData = await response.json().catch(() => ({}));
+            if (response.ok && respData.success !== false) {
+              form.reset();
+              resetFileBadge();
               if (charCountEl) charCountEl.textContent = "0 / 500";
               status.textContent = "Message sent! Thanks for helping improve IGDTUWHub.";
               status.className = "form-status-box success";
             } else {
-              response.json().then((respData) => {
-                status.textContent = Object.hasOwn(respData, "errors")
-                  ? respData["errors"].map((error) => error["message"]).join(", ")
-                  : "Oops! There was a problem submitting your form.";
-                status.className = "form-status-box error";
-              });
+              status.textContent =
+                respData.message ||
+                (Object.hasOwn(respData, "errors")
+                  ? respData.errors.map((error) => error.message).join(", ")
+                  : "Oops! There was a problem submitting your form.");
+              status.className = "form-status-box error";
             }
-          })
-          .catch(() => {
-            status.textContent = "Network problem — please check your connection and try again.";
-            status.className = "form-status-box error";
-          })
-          .finally(() => {
-            btn.innerHTML = originalText;
-            btn.disabled = false;
-          });
+          }
+        } catch (err) {
+          console.error("Submission error:", err);
+          status.textContent = `Network problem (${err?.message || "request blocked"}) — check your internet, disable ad-blocker, or run over http/https.`;
+          status.className = "form-status-box error";
+        } finally {
+          btn.innerHTML = originalText;
+          btn.disabled = false;
+        }
       });
     }
   };
@@ -3091,11 +3331,11 @@ function solve(input) {
     const row = document.createElement("tr");
     const meta = getGradeMeta(marks);
     row.innerHTML = `
-                    <td><input type="text" value="${name}" placeholder="Subject Name"></td>
-                    <td><input type="number" class="credits-input" value="${credits}" min="0" step="0.5"></td>
-                    <td><input type="number" class="marks-input" value="${marks}" min="0" max="100"></td>
-                    <td><span class="live-grade-badge ${meta.cls}">${meta.label}</span></td>
-                    <td><button class="remove-subject-btn" title="Remove subject"><i class="fas fa-trash-alt"></i></button></td>
+                    <td data-label="Subject Name"><input type="text" value="${name}" placeholder="Subject Name"></td>
+                    <td data-label="Credits"><input type="number" class="credits-input" value="${credits}" min="0" step="0.5"></td>
+                    <td data-label="Expected Marks"><input type="number" class="marks-input" value="${marks}" min="0" max="100"></td>
+                    <td data-label="Grade"><span class="live-grade-badge ${meta.cls}">${meta.label}</span></td>
+                    <td data-label="Remove"><button class="remove-subject-btn" title="Remove subject"><i class="fas fa-trash-alt"></i></button></td>
                 `;
     tableBody.appendChild(row);
 
@@ -3122,37 +3362,788 @@ function solve(input) {
     else if (marks >= 45) return 4;
     else return 0;
   };
-  // --- Roadmap Data (Updated with PDFs & New Fields) ---
+  // --- Roadmap Data (Curated Tracks, PDFs, YouTube & Practice Links) ---
   const roadmapData = {
-    fullstack: {
-      title: "Full Stack Development",
-      icon: "fas fa-layer-group",
-      pdf: "https://roadmap.sh/pdfs/roadmaps/full-stack.pdf", // REPLACE THIS
-    },
-    appdev: {
-      title: "App Development",
-      icon: "fas fa-mobile-alt",
-      pdf: "https://roadmap.sh/pdfs/roadmaps/android.pdf", // REPLACE THIS
-    },
-    arvr: {
-      title: "AR / VR",
-      icon: "fas fa-vr-cardboard",
-      pdf: "https://github.com/Priyanshu-CODERX/extended-reality-roadmap", // REPLACE THIS
-    },
     dsa: {
-      title: "DSA & CP",
+      slug: "dsa-cp",
+      title: "DSA & Competitive Programming",
+      tagline: "Master problem solving for OAs, internships & placements",
       icon: "fas fa-brain",
-      pdf: "https://roadmap.sh/r/embed?id=674df7fb5039431075164c67", // REPLACE THIS
+      accent: "#4b89dc",
+      pdf: "roadmaps/dsa-cp.pdf",
+      externalRoadmap: {
+        label: "roadmap.sh — DSA",
+        url: "https://roadmap.sh/datastructures-and-algorithms",
+      },
+      steps: [
+        {
+          title: "Language Fluency & Complexity Analysis",
+          duration: "Weeks 1–2",
+          desc: "Pick C++ (STL) or Java (Collections). Master loops, recursion, pointers/references, and Big-O time & space complexity.",
+        },
+        {
+          title: "Linear Structures & Searching/Sorting",
+          duration: "Weeks 3–6",
+          desc: "Arrays, two-pointers, sliding window, binary search on answers, hashing, linked lists, stacks, and monotonic queues.",
+        },
+        {
+          title: "Trees, Graphs & Shortest Paths",
+          duration: "Weeks 7–11",
+          desc: "Binary trees, BSTs, heaps, tries, BFS/DFS, topological sort, Union-Find (DSU), Dijkstra, and Minimum Spanning Trees.",
+        },
+        {
+          title: "Dynamic Programming & Greedy",
+          duration: "Weeks 12–16",
+          desc: "1D/2D DP, knapsack, LIS, LCS, DP on trees/grids, bitmasking basics, and greedy proof patterns.",
+        },
+        {
+          title: "Timed Contests & OA Mock Prep",
+          duration: "Ongoing",
+          desc: "Give weekly LeetCode & Codeforces contests, upsolve 1–2 problems after every contest, and practice 60-minute OA mocks.",
+        },
+      ],
+      youtube: [
+        {
+          name: "takeUforward (Striver)",
+          focus: "A2Z DSA Sheet, Graph & DP series for placements",
+          url: "https://www.youtube.com/@takeUforward",
+        },
+        {
+          name: "NeetCode",
+          focus: "Pattern-based LeetCode & Blind 75 / NeetCode 150",
+          url: "https://www.youtube.com/@NeetCode",
+        },
+        {
+          name: "TLE Eliminators (Priyansh)",
+          focus: "Codeforces CP sheet, ratings boost & post-contest editorials",
+          url: "https://www.youtube.com/@TLE_Eliminators",
+        },
+        {
+          name: "Abdul Bari",
+          focus: "Deep algorithmic intuition, recurrences & classic theory",
+          url: "https://www.youtube.com/@abdul_bari",
+        },
+      ],
+      resources: [
+        { name: "Striver's A2Z DSA Sheet", type: "Structured Problem Sheet", url: "https://takeuforward.org" },
+        { name: "NeetCode 150 Roadmap", type: "LeetCode Pattern Tracker", url: "https://neetcode.io" },
+        { name: "LeetCode", type: "Daily Practice & Contests", url: "https://leetcode.com" },
+      ],
+      projects: [
+        "Algorithm & Pathfinding Visualizer (BFS, Dijkstra, A* in interactive canvas)",
+        "Custom C++ STL / Memory Allocator mini-library with unit benchmarks",
+        "CP Performance & Upsolve Tracker dashboard using Codeforces API",
+      ],
+    },
+    fullstack: {
+      slug: "full-stack-development",
+      title: "Full Stack Development",
+      tagline: "Build responsive web apps from frontend UI to scalable APIs",
+      icon: "fas fa-layer-group",
+      accent: "#4b89dc",
+      pdf: "roadmaps/full-stack-development.pdf",
+      externalRoadmap: {
+        label: "roadmap.sh — Full Stack",
+        url: "https://roadmap.sh/full-stack",
+      },
+      steps: [
+        {
+          title: "Semantic HTML, Modern CSS & Git",
+          duration: "Weeks 1–3",
+          desc: "Accessibility, Flexbox, CSS Grid, responsive layouts, Tailwind CSS, and Git/GitHub branching workflows.",
+        },
+        {
+          title: "JavaScript Deep Dive & TypeScript",
+          duration: "Weeks 4–7",
+          desc: "Closures, event loop, Promises/async-await, Fetch API, DOM events, ES modules, and core TypeScript types.",
+        },
+        {
+          title: "Frontend Framework (React / Next.js)",
+          duration: "Weeks 8–12",
+          desc: "Component state, hooks, routing, form validation, server/client rendering, and state management.",
+        },
+        {
+          title: "Backend APIs & Databases",
+          duration: "Weeks 13–17",
+          desc: "Node.js + Express (or FastAPI), REST API design, JWT/session auth, PostgreSQL + MongoDB, and ORM/Prisma.",
+        },
+        {
+          title: "Testing, Docker & Cloud Deployment",
+          duration: "Weeks 18–20",
+          desc: "Environment secrets, Redis caching, basic Dockerfiles, CI checks, and deploying on Vercel/Render/Railway.",
+        },
+      ],
+      youtube: [
+        {
+          name: "Chai aur Code (Hitesh)",
+          focus: "Complete JS, React & Backend series in clear Hinglish",
+          url: "https://www.youtube.com/@chaiaurcode",
+        },
+        {
+          name: "freeCodeCamp.org",
+          focus: "Full-length React, Next.js, Node & PostgreSQL courses",
+          url: "https://www.youtube.com/@freecodecamp",
+        },
+        {
+          name: "Kevin Powell",
+          focus: "Modern CSS Grid, Flexbox & responsive layout mastery",
+          url: "https://www.youtube.com/@KevinPowell",
+        },
+        {
+          name: "Traversy Media",
+          focus: "Practical crash courses & real-world full-stack builds",
+          url: "https://www.youtube.com/@TraversyMedia",
+        },
+      ],
+      resources: [
+        { name: "roadmap.sh Full Stack Guide", type: "Interactive Skill Tree", url: "https://roadmap.sh/full-stack" },
+        { name: "Frontend Mentor", type: "Real UI Coding Challenges", url: "https://frontendmentor.io" },
+        { name: "MDN Web Docs", type: "Official HTML/CSS/JS Reference", url: "https://developer.mozilla.org" },
+      ],
+      projects: [
+        "Campus Notes & Peer Doubt-Solving Platform with Auth, Search & Tags",
+        "Real-time Collaborative Whiteboard / Study Room using WebSockets",
+        "Full-Stack Expense & Mess Split Tracker with PostgreSQL + Charts",
+      ],
     },
     aiml: {
-      title: "Machine Learning",
+      slug: "machine-learning-ai",
+      title: "Machine Learning & GenAI",
+      tagline: "Math intuition, PyTorch deep learning, NLP & modern LLM apps",
       icon: "fas fa-robot",
-      pdf: "https://roadmap.sh/r/ml-engineer-3dqvu", // REPLACE THIS
+      accent: "#6f42c1",
+      pdf: "roadmaps/machine-learning-ai.pdf",
+      externalRoadmap: {
+        label: "roadmap.sh — AI Engineer",
+        url: "https://roadmap.sh/ai-engineer",
+      },
+      steps: [
+        {
+          title: "Python & Math Foundations",
+          duration: "Weeks 1–3",
+          desc: "NumPy vectorization, linear algebra (vectors/eigenvalues), multivariable calculus gradients, and probability/Bayes.",
+        },
+        {
+          title: "Classical ML with Scikit-Learn",
+          duration: "Weeks 4–7",
+          desc: "Regression, classification, decision trees, XGBoost, clustering, cross-validation, and feature engineering.",
+        },
+        {
+          title: "Deep Learning & PyTorch",
+          duration: "Weeks 8–12",
+          desc: "Backpropagation, CNNs for vision, RNN/LSTM basics, regularization, and training models cleanly in PyTorch.",
+        },
+        {
+          title: "Transformers, LLMs & RAG",
+          duration: "Weeks 13–17",
+          desc: "Self-attention, Hugging Face Transformers, embeddings, vector databases, prompt evals, and RAG pipelines.",
+        },
+        {
+          title: "Model Deployment & MLOps",
+          duration: "Weeks 18–20",
+          desc: "FastAPI inference endpoints, Gradio/Streamlit demos, experiment tracking, and quantization/latency checks.",
+        },
+      ],
+      youtube: [
+        {
+          name: "3Blue1Brown",
+          focus: "Visual Linear Algebra, Calculus & Neural Networks intuition",
+          url: "https://www.youtube.com/@3blue1brown",
+        },
+        {
+          name: "StatQuest with Josh Starmer",
+          focus: "Crystal-clear ML algorithms, stats & Transformer math",
+          url: "https://www.youtube.com/@statquest",
+        },
+        {
+          name: "Andrej Karpathy",
+          focus: "Zero-to-Hero Neural Networks & building GPT from scratch",
+          url: "https://www.youtube.com/@AndrejKarpathy",
+        },
+        {
+          name: "CampusX",
+          focus: "100 Days of ML, Deep Learning & GenAI/LangChain in depth",
+          url: "https://www.youtube.com/@campusx-official",
+        },
+      ],
+      resources: [
+        { name: "Hugging Face Learn", type: "Free NLP, LLM & Agents Courses", url: "https://huggingface.co/learn" },
+        { name: "roadmap.sh Machine Learning", type: "Interactive ML Roadmap", url: "https://roadmap.sh/machine-learning" },
+        { name: "Kaggle", type: "Datasets & Free GPU Notebooks", url: "https://www.kaggle.com" },
+      ],
+      projects: [
+        "Academic Syllabus & PYQ RAG Assistant with cited PDF chunk retrieval",
+        "Medical / Plant Disease Image Classifier with Grad-CAM explainability",
+        "Placement Resume vs JD Skill Gap Scorer using sentence embeddings",
+      ],
     },
     "data-science": {
-      title: "Data Science",
+      slug: "data-science-analytics",
+      title: "Data Science & Analytics",
+      tagline: "Turn messy datasets into SQL insights, dashboards & predictive models",
       icon: "fas fa-chart-pie",
-      pdf: "https://roadmap.sh/pdfs/roadmaps/ai-data-scientist.pdf", // REPLACE THIS
+      accent: "#0dcaf0",
+      pdf: "roadmaps/data-science-analytics.pdf",
+      externalRoadmap: {
+        label: "roadmap.sh — Data Scientist",
+        url: "https://roadmap.sh/ai-data-scientist",
+      },
+      steps: [
+        {
+          title: "Spreadsheets & Business SQL",
+          duration: "Weeks 1–4",
+          desc: "Excel pivot tables/XLOOKUP, SQL joins, CTEs, window functions (RANK, LAG/LEAD), and query optimization.",
+        },
+        {
+          title: "Python EDA & Data Wrangling",
+          duration: "Weeks 5–8",
+          desc: "Pandas, NumPy, missing-value handling, outlier analysis, Matplotlib/Seaborn storytelling.",
+        },
+        {
+          title: "Statistics & A/B Testing",
+          duration: "Weeks 9–11",
+          desc: "Distributions, hypothesis testing, p-values, confidence intervals, correlation vs causation, and experiment design.",
+        },
+        {
+          title: "BI Dashboards (Power BI / Tableau)",
+          duration: "Weeks 12–15",
+          desc: "Data modeling, DAX basics, KPI design, interactive filters, and executive dashboard layout.",
+        },
+        {
+          title: "Predictive Modeling & Case Studies",
+          duration: "Weeks 16–18",
+          desc: "Churn prediction, forecasting, customer segmentation, and product metrics guesstimates for interviews.",
+        },
+      ],
+      youtube: [
+        {
+          name: "Alex The Analyst",
+          focus: "SQL, Excel, Tableau, Power BI & portfolio projects",
+          url: "https://www.youtube.com/@AlexTheAnalyst",
+        },
+        {
+          name: "Krish Naik",
+          focus: "End-to-end Data Science, EDA & industry interview prep",
+          url: "https://www.youtube.com/@krishnaik06",
+        },
+        {
+          name: "StatQuest with Josh Starmer",
+          focus: "Hypothesis testing, regression & statistical intuition",
+          url: "https://www.youtube.com/@statquest",
+        },
+        {
+          name: "freeCodeCamp.org",
+          focus: "Python Data Analysis & Power BI full certifications",
+          url: "https://www.youtube.com/@freecodecamp",
+        },
+      ],
+      resources: [
+        { name: "roadmap.sh Data Analyst", type: "Interactive Analytics Path", url: "https://roadmap.sh/data-analyst" },
+        { name: "Kaggle Learn", type: "Pandas, SQL & Visualization Labs", url: "https://www.kaggle.com/learn" },
+        { name: "Mode SQL Tutorial", type: "Real Business SQL Practice", url: "https://mode.com/sql-tutorial" },
+      ],
+      projects: [
+        "E-Commerce Sales & Cohort Retention Dashboard in Power BI + SQL",
+        "Metro / Ride-Sharing Demand Analysis & Peak Hour Forecasting Notebook",
+        "Customer Churn Prediction Pipeline with SHAP Feature Importance",
+      ],
+    },
+    appdev: {
+      slug: "app-development",
+      title: "App Development",
+      tagline: "Create smooth mobile apps with Kotlin/Compose or Flutter & React Native",
+      icon: "fas fa-mobile-alt",
+      accent: "#198754",
+      pdf: "roadmaps/app-development.pdf",
+      externalRoadmap: {
+        label: "roadmap.sh — Android",
+        url: "https://roadmap.sh/android",
+      },
+      steps: [
+        {
+          title: "Language Pick (Kotlin or Dart/TS)",
+          duration: "Weeks 1–3",
+          desc: "Learn Kotlin OOP/null-safety for native Android, or Dart (Flutter) / TypeScript (React Native) for cross-platform.",
+        },
+        {
+          title: "Modern Declarative UI",
+          duration: "Weeks 4–7",
+          desc: "Jetpack Compose or Flutter widgets, responsive layouts, themes, navigation stacks, and smooth lists.",
+        },
+        {
+          title: "State, Networking & Local Storage",
+          duration: "Weeks 8–11",
+          desc: "MVVM / Clean Architecture, Retrofit/Dio REST calls, Room/SQLite offline caching, and Firebase Auth.",
+        },
+        {
+          title: "Device APIs & Background Work",
+          duration: "Weeks 12–15",
+          desc: "CameraX, notifications, WorkManager, permissions, location services, and push notifications.",
+        },
+        {
+          title: "Testing, Profiling & Store Release",
+          duration: "Weeks 16–18",
+          desc: "App size optimization, memory/jank profiling, signed APK/AAB builds, and Play Store listing checklists.",
+        },
+      ],
+      youtube: [
+        {
+          name: "Philipp Lackner",
+          focus: "Modern Android, Kotlin, Jetpack Compose & Clean Architecture",
+          url: "https://www.youtube.com/@PhilippLackner",
+        },
+        {
+          name: "The Net Ninja",
+          focus: "Clean beginner-to-intermediate Flutter & Firebase series",
+          url: "https://www.youtube.com/@TheNetNinja",
+        },
+        {
+          name: "freeCodeCamp.org",
+          focus: "Full Android, Kotlin & React Native project courses",
+          url: "https://www.youtube.com/@freecodecamp",
+        },
+        {
+          name: "Traversy Media",
+          focus: "React Native & Expo crash courses for web devs",
+          url: "https://www.youtube.com/@TraversyMedia",
+        },
+      ],
+      resources: [
+        { name: "roadmap.sh Flutter", type: "Cross-Platform Roadmap", url: "https://roadmap.sh/flutter" },
+        { name: "roadmap.sh React Native", type: "JS Mobile Roadmap", url: "https://roadmap.sh/react-native" },
+        { name: "Android Developers", type: "Official Compose Courses", url: "https://developer.android.com/courses" },
+      ],
+      projects: [
+        "Offline-First Campus Timetable & Attendance Alerts Mobile App",
+        "Splitwise-style Hostel Expense Manager with Firebase Sync",
+        "Habit & Pomodoro Tracker App with Local Notifications & Widgets",
+      ],
+    },
+    "system-design": {
+      slug: "system-design-backend",
+      title: "System Design & Backend",
+      tagline: "Crack LLD/HLD rounds & engineer reliable distributed systems",
+      icon: "fas fa-server",
+      accent: "#fd7e14",
+      pdf: "roadmaps/system-design-backend.pdf",
+      externalRoadmap: {
+        label: "roadmap.sh — System Design",
+        url: "https://roadmap.sh/system-design",
+      },
+      steps: [
+        {
+          title: "Networking, HTTP & OS Internals",
+          duration: "Weeks 1–3",
+          desc: "TCP/UDP, TLS, DNS, HTTP/2, REST vs gRPC, reverse proxies, threads, and async I/O.",
+        },
+        {
+          title: "Low-Level Design (LLD) & OOP",
+          duration: "Weeks 4–7",
+          desc: "SOLID principles, Strategy/Observer/Factory/Singleton patterns, schema modeling, and concurrency locks.",
+        },
+        {
+          title: "Databases, Indexing & Caching",
+          duration: "Weeks 8–11",
+          desc: "B-Trees, query plans, ACID transactions, sharding/replication, Redis caching strategies, and CDNs.",
+        },
+        {
+          title: "Queues, Load Balancing & Resilience",
+          duration: "Weeks 12–15",
+          desc: "Consistent hashing, rate limiters, Kafka/RabbitMQ async workers, circuit breakers, and CAP tradeoffs.",
+        },
+        {
+          title: "Classic HLD Case Studies",
+          duration: "Weeks 16–18",
+          desc: "Design URL Shortener, Chat App, Notification Service, Rate Limiter, and News Feed with back-of-envelope math.",
+        },
+      ],
+      youtube: [
+        {
+          name: "ByteByteGo",
+          focus: "Visual breakdowns of HLD, payments, feeds & scaling",
+          url: "https://www.youtube.com/@ByteByteGo",
+        },
+        {
+          name: "Gaurav Sen",
+          focus: "System Design fundamentals, sharding, queues & CAP",
+          url: "https://www.youtube.com/@gkcs",
+        },
+        {
+          name: "Hussein Nasser",
+          focus: "Database internals, proxies, TCP/TLS & backend engineering",
+          url: "https://www.youtube.com/@hnasr",
+        },
+        {
+          name: "NeetCodeIO",
+          focus: "Concise System Design & Design Patterns interview prep",
+          url: "https://www.youtube.com/@NeetCodeIO",
+        },
+      ],
+      resources: [
+        { name: "roadmap.sh System Design", type: "Architecture Skill Tree", url: "https://roadmap.sh/system-design" },
+        { name: "System Design Primer", type: "Open-Source HLD Reference", url: "https://github.com/donnemartin/system-design-primer" },
+        { name: "Refactoring Guru", type: "Design Patterns Visual Guide", url: "https://refactoring.guru/design-patterns" },
+      ],
+      projects: [
+        "Distributed URL Shortener with Redis Cache, Rate Limiter & Analytics",
+        "Thread-Safe Parking Lot / Elevator LLD Engine with Clean Unit Tests",
+        "Async Job Queue & Email Worker System using BullMQ / Kafka + Postgres",
+      ],
+    },
+    devops: {
+      slug: "cloud-devops",
+      title: "Cloud & DevOps",
+      tagline: "Automate builds, containers, Kubernetes & cloud infrastructure",
+      icon: "fas fa-cloud",
+      accent: "#0dcaf0",
+      pdf: "roadmaps/cloud-devops.pdf",
+      externalRoadmap: {
+        label: "roadmap.sh — DevOps",
+        url: "https://roadmap.sh/devops",
+      },
+      steps: [
+        {
+          title: "Linux CLI, Shell Scripting & Networking",
+          duration: "Weeks 1–3",
+          desc: "Permissions, systemd, processes, SSH, Bash scripting, DNS, firewalls, and Nginx reverse proxies.",
+        },
+        {
+          title: "Containers with Docker",
+          duration: "Weeks 4–6",
+          desc: "Multi-stage Dockerfiles, image slimming, volumes, bridge networks, and Docker Compose stacks.",
+        },
+        {
+          title: "CI/CD Automation",
+          duration: "Weeks 7–9",
+          desc: "GitHub Actions pipelines: lint, automated tests, Docker build/push, and zero-downtime deploys.",
+        },
+        {
+          title: "Cloud (AWS/GCP) & Terraform IaC",
+          duration: "Weeks 10–14",
+          desc: "IAM least privilege, VPCs, EC2/Cloud Run, S3/GCS storage, and declarative infrastructure with Terraform.",
+        },
+        {
+          title: "Kubernetes & Observability",
+          duration: "Weeks 15–18",
+          desc: "Pods, Deployments, Services, Ingress, Helm basics, plus Prometheus/Grafana metrics and structured logs.",
+        },
+      ],
+      youtube: [
+        {
+          name: "TechWorld with Nana",
+          focus: "Visual Docker, Kubernetes, Terraform & DevOps courses",
+          url: "https://www.youtube.com/@TechWorldwithNana",
+        },
+        {
+          name: "Abhishek Veeramalla",
+          focus: "Free DevOps Zero-to-Hero, AWS & Kubernetes labs",
+          url: "https://www.youtube.com/@AbhishekVeeramalla",
+        },
+        {
+          name: "freeCodeCamp.org",
+          focus: "AWS Cloud Practitioner & Docker deep-dive courses",
+          url: "https://www.youtube.com/@freecodecamp",
+        },
+        {
+          name: "NetworkChuck",
+          focus: "Hands-on Linux, networking, Docker & home-lab starters",
+          url: "https://www.youtube.com/@NetworkChuck",
+        },
+      ],
+      resources: [
+        { name: "roadmap.sh DevOps", type: "Interactive DevOps Guide", url: "https://roadmap.sh/devops" },
+        { name: "AWS Skill Builder", type: "Free Cloud Foundations", url: "https://skillbuilder.aws" },
+        { name: "Play with Docker", type: "Browser Container Sandbox", url: "https://labs.play-with-docker.com" },
+      ],
+      projects: [
+        "Containerized 3-Tier Web App with GitHub Actions CI/CD & Nginx HTTPS",
+        "Terraform + AWS VPC/EC2/S3 Automated Infrastructure Template",
+        "Kubernetes Microservices Demo with Prometheus & Grafana Dashboard",
+      ],
+    },
+    cybersecurity: {
+      slug: "cybersecurity",
+      title: "Cybersecurity",
+      tagline: "Learn networks, Linux, web security, CTFs & defensive engineering",
+      icon: "fas fa-shield-alt",
+      accent: "#f44336",
+      pdf: "roadmaps/cybersecurity.pdf",
+      externalRoadmap: {
+        label: "roadmap.sh — Cyber Security",
+        url: "https://roadmap.sh/cyber-security",
+      },
+      steps: [
+        {
+          title: "Networking & Linux Internals",
+          duration: "Weeks 1–4",
+          desc: "OSI/TCP-IP, subnetting, Wireshark packet inspection, Linux permissions, and Bash/Python scripting.",
+        },
+        {
+          title: "Security Core & Cryptography",
+          duration: "Weeks 5–7",
+          desc: "CIA triad, hashing vs encryption, PKI/TLS, IAM, auth flaws, and common security models.",
+        },
+        {
+          title: "Web App Security (OWASP Top 10)",
+          duration: "Weeks 8–12",
+          desc: "SQLi, XSS, CSRF, SSRF, IDOR, broken access control, and Burp Suite traffic interception.",
+        },
+        {
+          title: "Labs, CTFs & Enumeration",
+          duration: "Weeks 13–16",
+          desc: "Nmap scanning, privilege escalation basics, TryHackMe rooms, and writing crisp vulnerability reports.",
+        },
+        {
+          title: "Blue Team, SOC & Cloud Security",
+          duration: "Weeks 17–20",
+          desc: "SIEM logs, incident triage, threat modeling, container hardening, and Security+ exam prep.",
+        },
+      ],
+      youtube: [
+        {
+          name: "NetworkChuck",
+          focus: "Engaging Linux, Wireshark, Python & ethical hacking intros",
+          url: "https://www.youtube.com/@NetworkChuck",
+        },
+        {
+          name: "John Hammond",
+          focus: "CTFs, malware analysis, scripting & real-world security",
+          url: "https://www.youtube.com/@_JohnHammond",
+        },
+        {
+          name: "IppSec",
+          focus: "Step-by-step Hack The Box walkthroughs & methodology",
+          url: "https://www.youtube.com/@ippsec",
+        },
+        {
+          name: "freeCodeCamp.org",
+          focus: "Ethical Hacking & CompTIA Security+ full study guides",
+          url: "https://www.youtube.com/@freecodecamp",
+        },
+      ],
+      resources: [
+        { name: "TryHackMe", type: "Guided Browser Security Labs", url: "https://tryhackme.com" },
+        { name: "PortSwigger Web Academy", type: "Free OWASP & Burp Labs", url: "https://portswigger.net/web-security" },
+        { name: "roadmap.sh Cyber Security", type: "Skill Tree & Topics", url: "https://roadmap.sh/cyber-security" },
+      ],
+      projects: [
+        "Python Port & HTTP Header Security Scanner with Markdown Reports",
+        "Password Strength & Breach-Check CLI + Local Encrypted Vault",
+        "Documented Write-ups of 15+ TryHackMe / PortSwigger Lab Machines",
+      ],
+    },
+    "ui-ux": {
+      slug: "ui-ux-design",
+      title: "UI / UX & Product Design",
+      tagline: "Design intuitive user flows, Figma systems & standout case studies",
+      icon: "fas fa-pencil-ruler",
+      accent: "#d63384",
+      pdf: "roadmaps/ui-ux-design.pdf",
+      externalRoadmap: {
+        label: "roadmap.sh — UX Design",
+        url: "https://roadmap.sh/ux-design",
+      },
+      steps: [
+        {
+          title: "Visual Design & UX Principles",
+          duration: "Weeks 1–3",
+          desc: "Hierarchy, typography scales, contrast/accessibility (WCAG), spacing grids, and color restraint.",
+        },
+        {
+          title: "User Research & Information Architecture",
+          duration: "Weeks 4–6",
+          desc: "Problem framing, user interviews, personas, user journeys, sitemaps, and low-fidelity wireframes.",
+        },
+        {
+          title: "Figma Mastery & Design Systems",
+          duration: "Weeks 7–10",
+          desc: "Auto Layout, components, variants, design tokens/variables, responsive frames, and dev handoff.",
+        },
+        {
+          title: "Interactive Prototyping & Testing",
+          duration: "Weeks 11–13",
+          desc: "Clickable flows, micro-interactions, usability testing scripts, and iterating from real user friction.",
+        },
+        {
+          title: "Portfolio Case Studies",
+          duration: "Weeks 14–16",
+          desc: "Write 2–3 structured case studies (Problem -> Process -> Tradeoffs -> Final UI) on Behance/Notion/Web.",
+        },
+      ],
+      youtube: [
+        {
+          name: "Mizko",
+          focus: "Figma Auto Layout, components & product design workflows",
+          url: "https://www.youtube.com/@Mizko",
+        },
+        {
+          name: "DesignCourse (Gary Simon)",
+          focus: "UI critiques, typography, layout polish & UI-to-code",
+          url: "https://www.youtube.com/@DesignCourse",
+        },
+        {
+          name: "Flux Academy",
+          focus: "Web UI direction, portfolios & design career advice",
+          url: "https://www.youtube.com/@FluxAcademy",
+        },
+        {
+          name: "Figma Official",
+          focus: "Up-to-date Figma variables, Auto Layout & Config talks",
+          url: "https://www.youtube.com/@Figma",
+        },
+      ],
+      resources: [
+        { name: "roadmap.sh UX Design", type: "Interactive UX Path", url: "https://roadmap.sh/ux-design" },
+        { name: "Laws of UX", type: "Cognitive UX Principles", url: "https://lawsofux.com" },
+        { name: "Figma Community", type: "Free UI Kits & Wireframe Templates", url: "https://www.figma.com/community" },
+      ],
+      projects: [
+        "IGDTUW Campus Hostel & Mess App Complete UX Redesign Case Study",
+        "Accessible FinTech / Student Budget App Design System in Figma",
+        "Heuristic Audit & Prototype Redesign of a Real College Portal",
+      ],
+    },
+    "embedded-vlsi": {
+      slug: "embedded-vlsi",
+      title: "Embedded Systems & VLSI",
+      tagline: "Bridge hardware & firmware with C, microcontrollers, Verilog & FPGAs",
+      icon: "fas fa-microchip",
+      accent: "#ffc107",
+      pdf: "roadmaps/embedded-vlsi.pdf",
+      externalRoadmap: {
+        label: "HDLBits — Verilog Practice",
+        url: "https://hdlbits.01xz.net",
+      },
+      steps: [
+        {
+          title: "Digital Logic & Computer Architecture",
+          duration: "Weeks 1–4",
+          desc: "Boolean algebra, combinational/sequential circuits, FSMs, timing, pipelining, and memory hierarchy.",
+        },
+        {
+          title: "Embedded C & Microcontrollers",
+          duration: "Weeks 5–9",
+          desc: "Bitwise C, pointers, volatile, GPIO, timers, interrupts, and protocols (UART, SPI, I2C) on STM32/ESP32.",
+        },
+        {
+          title: "Verilog HDL & RTL Design",
+          duration: "Weeks 10–14",
+          desc: "Synthesizable Verilog, blocking vs non-blocking, FSM coding styles, testbenches, and EDA Playground.",
+        },
+        {
+          title: "RTOS / CMOS & Physical Basics",
+          duration: "Weeks 15–18",
+          desc: "FreeRTOS tasks/semaphores for firmware OR CMOS, static timing analysis (STA), and ASIC/FPGA flow for VLSI.",
+        },
+        {
+          title: "Hardware Portfolio & Core Prep",
+          duration: "Ongoing",
+          desc: "Practice HDLBits problems daily and review core ECE interview subjects (Analog, Digital, Microprocessors).",
+        },
+      ],
+      youtube: [
+        {
+          name: "Nandland",
+          focus: "Verilog, VHDL, FPGAs & hardware design from scratch",
+          url: "https://www.youtube.com/@nandland",
+        },
+        {
+          name: "All About Electronics",
+          focus: "Digital electronics, analog circuits & exam/interview clarity",
+          url: "https://www.youtube.com/@ALLABOUTELECTRONICS",
+        },
+        {
+          name: "NPTEL / Prof. Indranil Sengupta",
+          focus: "Rigorous VLSI, Verilog Hardware Modeling & Embedded lectures",
+          url: "https://www.youtube.com/results?search_query=NPTEL+Hardware+Modeling+using+Verilog+nptelhrd",
+        },
+        {
+          name: "freeCodeCamp.org",
+          focus: "Embedded C, Arduino/ESP32 & Rust embedded full courses",
+          url: "https://www.youtube.com/@freecodecamp",
+        },
+      ],
+      resources: [
+        { name: "HDLBits", type: "Browser Verilog Simulator", url: "https://hdlbits.01xz.net" },
+        { name: "EDA Playground", type: "Free Online RTL Testbench Runner", url: "https://www.edaplayground.com" },
+        { name: "Wokwi Simulator", type: "Online ESP32 / Arduino Simulator", url: "https://wokwi.com" },
+      ],
+      projects: [
+        "Single-Cycle / Pipelined RISC-V Processor Core in Verilog + Testbench",
+        "UART / SPI Controller RTL Design & Waveform Verification",
+        "Smart Energy / Environment Monitor on ESP32 using FreeRTOS + MQTT",
+      ],
+    },
+    arvr: {
+      slug: "ar-vr-spatial",
+      title: "AR / VR & Spatial Computing",
+      tagline: "Create interactive 3D worlds, WebXR & Unity/XR experiences",
+      icon: "fas fa-vr-cardboard",
+      accent: "#6f42c1",
+      pdf: "roadmaps/ar-vr-spatial.pdf",
+      externalRoadmap: {
+        label: "roadmap.sh — Game / 3D",
+        url: "https://roadmap.sh/game-developer",
+      },
+      steps: [
+        {
+          title: "3D Math & C# Programming",
+          duration: "Weeks 1–3",
+          desc: "Vectors, dot/cross products, quaternions/rotations, matrices, and clean C# scripting fundamentals.",
+        },
+        {
+          title: "Unity Engine & 3D Assets",
+          duration: "Weeks 4–7",
+          desc: "Scenes, physics, lighting/shaders, prefabs, UI Toolkit, and importing optimized Blender glTF/FBX models.",
+        },
+        {
+          title: "AR / VR Interaction Toolkits",
+          duration: "Weeks 8–12",
+          desc: "AR Foundation (plane tracking, anchors), Unity XR Interaction Toolkit, hand tracking & locomotion.",
+        },
+        {
+          title: "WebXR & Three.js (Browser 3D)",
+          duration: "Weeks 13–15",
+          desc: "Build lightweight 3D/AR experiences directly in browsers with Three.js without app installs.",
+        },
+        {
+          title: "Performance Optimization & Showcase",
+          duration: "Weeks 16–18",
+          desc: "Draw-call batching, 72/90 FPS frame budgeting, comfort design, and video demos on GitHub/itch.io.",
+        },
+      ],
+      youtube: [
+        {
+          name: "Dilmer Valecillos",
+          focus: "Premier Unity XR, Meta Quest & spatial computing tutorials",
+          url: "https://www.youtube.com/@DilmerVal",
+        },
+        {
+          name: "Valem",
+          focus: "Step-by-step VR mechanics, locomotion & multiplayer",
+          url: "https://www.youtube.com/@ValemVR",
+        },
+        {
+          name: "Code Monkey",
+          focus: "Clean C# architecture & Unity systems from scratch",
+          url: "https://www.youtube.com/@CodeMonkeyUnity",
+        },
+        {
+          name: "Three.js / WebGL (freeCodeCamp)",
+          focus: "Browser 3D graphics & WebXR starter courses",
+          url: "https://www.youtube.com/@freecodecamp",
+        },
+      ],
+      resources: [
+        { name: "Unity Learn", type: "Official Guided XR & 3D Pathways", url: "https://learn.unity.com" },
+        { name: "roadmap.sh Game Developer", type: "3D & Engine Roadmap", url: "https://roadmap.sh/game-developer" },
+        { name: "Three.js Docs", type: "WebGL / WebXR Reference", url: "https://threejs.org" },
+      ],
+      projects: [
+        "AR Campus Navigation & Building Info Overlay App (AR Foundation)",
+        "Interactive VR Chemistry / Physics Lab Simulation in Unity XR",
+        "Browser-Based 3D Virtual Campus Tour using Three.js & WebXR",
+      ],
     },
   };
   const societiesData = [
@@ -3172,17 +4163,15 @@ function solve(input) {
       type: "Mentorship",
       desc: "A thriving community fostering collaboration and sisterhood through mentorship circles and expert-led sessions.",
       link: "https://www.instagram.com/leanin.igdtuw/",
-      image:
-        "https://res.cloudinary.com/dz69xznw7/image/upload/lean_in_igdtuw_logo_crtjw2.jpg",
+      image: "images/societies/leanin-igdtuw.png",
     },
     {
-      name: "AWS Cloud Club",
+      name: "AWS Student Builder Group",
       category: "Technical",
-      type: "Cloud Computing",
-      desc: "Student-driven community deepening understanding of Amazon Web Services through events and industry connections.",
-      link: "https://www.instagram.com/awscloudclubigdtuw/",
-      image:
-        "https://res.cloudinary.com/dz69xznw7/image/upload/v1764330494/Aws_cloud_zxqfdl.jpg",
+      type: "Cloud & Builders",
+      desc: "AWS student builder chapter at IGDTUW hosting hands-on cloud, GenAI & AWS Student Community Day workshops.",
+      link: "https://www.instagram.com/aws_studentbuildergroup_igdtuw/",
+      image: "images/societies/aws-student-builder.png",
     },
     {
       name: "Minerva",
@@ -3247,6 +4236,86 @@ function solve(input) {
       image:
         "https://res.cloudinary.com/dz69xznw7/image/upload/v1764330973/aae5c8e2-6301-444a-ad2a-3e0ebb902cc9.png",
     },
+    {
+      name: "ACM IGDTUW",
+      category: "Technical",
+      type: "Computing Chapter",
+      desc: "Official ACM Student Chapter fostering computing culture, competitive coding, and flagship campus hackathons.",
+      link: "https://www.instagram.com/acm_igdtuw/",
+      image: "images/societies/acm-igdtuw.png",
+    },
+    {
+      name: "Celestial Biscuit IGDTUW",
+      category: "Technical",
+      type: "IT Tech Community",
+      desc: "IT department technical society behind Kaos/Nebuilth hackathons and campus apps like IGDTUW Marketplace & Hall of Fame.",
+      link: "https://www.instagram.com/celestialbiscuit/",
+      image: "images/societies/celestial-biscuit.png",
+    },
+    {
+      name: "Protégé IGDTUW",
+      category: "Technical",
+      type: "Mentorship",
+      desc: "Peer-to-peer mentorship society guiding juniors in coding, internships, projects, and technical growth.",
+      link: "https://www.instagram.com/protege_igdtuw/",
+      image: "images/societies/protege-igdtuw.png",
+    },
+    {
+      name: "Innerve IGDTUW",
+      category: "Technical",
+      type: "Technical Fest",
+      desc: "IGDTUW's annual technical fest hosting national hackathons, coding contests, robotics challenges, and tech talks.",
+      link: "https://www.instagram.com/innerveigdtuw/",
+      image: "images/societies/innerve-igdtuw.png",
+    },
+    {
+      name: "Aious Formula Student",
+      category: "Technical",
+      type: "Formula Racing (MAE)",
+      desc: "IGDTUW's official Formula Student team designing & fabricating single-seater race cars for Formula Bharat.",
+      link: "https://www.instagram.com/aiousformulastudent/?hl=en",
+      image: "images/societies/aious-formula.png",
+    },
+    {
+      name: "ASME IGDTUW",
+      category: "Technical",
+      type: "Mechanical (MAE)",
+      desc: "American Society of Mechanical Engineers student chapter under MAE driving CAD workshops, R&D & engineering design.",
+      link: "https://www.instagram.com/asme_igdtuw/",
+      image: "images/societies/asme-igdtuw.png",
+    },
+    {
+      name: "Neutron IGDTUW",
+      category: "Technical",
+      type: "Game Development",
+      desc: "Official game development society fostering Unity/Unreal game design, digital art, level design & Gamefusion Cup.",
+      link: "https://www.instagram.com/neutron_igdtuw/",
+      image: "images/societies/neutron-igdtuw.png",
+    },
+    {
+      name: "CodeBenders IGDTUW",
+      category: "Technical",
+      type: "Coding & Dev",
+      desc: "Technical & programming community hosting HackFluence, coding workshops, and open-source collaboration.",
+      link: "https://www.instagram.com/codebenders_igdtuw/",
+      image: "images/societies/codebenders-igdtuw.png",
+    },
+    {
+      name: "HWI IGDTUW",
+      category: "Technical",
+      type: "Hackathons & Coding",
+      desc: "HackWithIndia student community at IGDTUW organizing hybrid hackathons, coding sprints & tech showcases.",
+      link: "https://www.instagram.com/hwi_igdtuw/",
+      image: "images/societies/hwi-igdtuw.png",
+    },
+    {
+      name: "Tech4Hack IGDTUW",
+      category: "Technical",
+      type: "Hackathons & AI",
+      desc: "Student-led hackathon community organizing national challenges like HACKRUSH in AI and real-world tech.",
+      link: "https://www.instagram.com/tech4hack_igdtuw/",
+      image: "images/societies/tech4hack-igdtuw.png",
+    },
 
     // --- CULTURAL ---
     {
@@ -3305,6 +4374,14 @@ function solve(input) {
       image:
         "https://res.cloudinary.com/dz69xznw7/image/upload/v1764331387/75511677-c07f-440e-af83-5586a57bd0ec.png",
     },
+    {
+      name: "IGDTUW Insider",
+      category: "Media",
+      type: "Campus Publication",
+      desc: "Student-run campus publication sharing university news, interviews, student stories, photography & creative editions.",
+      link: "https://www.instagram.com/igdtuw_insider/",
+      image: "images/societies/igdtuw-insider.png",
+    },
 
     // --- LITERARY & OTHERS ---
     {
@@ -3316,6 +4393,65 @@ function solve(input) {
       image:
         "https://res.cloudinary.com/dz69xznw7/image/upload/v1764331452/0fe58a36-1e3c-4da9-a778-be0f5af07e65.png",
     },
+    {
+      name: "E-Cell IGDTUW",
+      category: "Literary",
+      type: "Entrepreneurship",
+      desc: "Entrepreneurship Cell cultivating startup culture through ideathons, business plan competitions, and E-Summits.",
+      link: "https://www.instagram.com/ecell.igdtuw/",
+      image: "images/societies/ecell-igdtuw.png",
+    },
+    {
+      name: "Technoliterati",
+      category: "Literary",
+      type: "Literary & Debating",
+      desc: "The official literary society of IGDTUW for debating, creative writing, journalism, and inter-college lit events.",
+      link: "https://www.instagram.com/technoliterati.igdtuw/",
+      image: "images/societies/technoliterati.png",
+    },
+    {
+      name: "B.H.A.V.",
+      category: "Literary",
+      type: "Public Speaking & Arts",
+      desc: "Behold an Architect's View — campus society for public speaking, role-play, group discussions, and dramatic expression.",
+      link: "https://www.instagram.com/bhav_igdtuw/",
+      image: "images/societies/bhav-igdtuw.png",
+    },
+    {
+      name: "IGDTUW MUN",
+      category: "Literary",
+      type: "Model UN & Debating",
+      desc: "Official Model United Nations society cultivating diplomacy, policy debate, and public speaking across campus.",
+      link: "https://www.instagram.com/igdtuwmun_/",
+      image: "images/societies/igdtuw-mun.png",
+    },
+
+    // --- SOCIAL & SUSTAINABILITY ---
+    {
+      name: "Rotaract Club IGDTUW",
+      category: "Social",
+      type: "Community Service",
+      desc: "Student-led social service club driving literacy campaigns, donation drives, and community welfare initiatives.",
+      link: "https://www.instagram.com/rcigdtuw/",
+      image: "images/societies/rotaract-igdtuw.png",
+    },
+    {
+      name: "Enactus IGDTUW",
+      category: "Social",
+      type: "Social Entrepreneurship",
+      desc: "Student entrepreneurs building sustainable social-impact ventures such as Project Khajoor, Dhaan, and Sahaay.",
+      link: "https://www.instagram.com/igdtuw.en/",
+      image: "images/societies/enactus-igdtuw.png",
+    },
+    {
+      name: "180DC IGDTUW",
+      category: "Social",
+      type: "Social Consulting",
+      desc: "180 Degrees Consulting IGDTUW branch delivering pro-bono strategic consulting to non-profits and social enterprises.",
+      link: "https://www.instagram.com/180dc.igdtuw/",
+      image: "images/societies/180dc-igdtuw.png",
+    },
+
     {
       name: "Synergy",
       category: "Sports",
@@ -3334,7 +4470,7 @@ function solve(input) {
       history.pushState({ page: "societies" }, "", "#societies");
     }
 
-    const sortOrder = ["Technical", "Cultural", "Media", "Literary", "Sports"];
+    const sortOrder = ["Technical", "Cultural", "Media", "Literary", "Social", "Sports"];
     const sortedSocieties = [...societiesData].sort((a, b) => {
       return sortOrder.indexOf(a.category) - sortOrder.indexOf(b.category);
     });
@@ -3345,26 +4481,30 @@ function solve(input) {
     }, {});
 
     const societyCardsHtml = sortedSocieties
-      .map(
-        (soc) => `
+      .map((soc) => {
+        const isIg = soc.link.includes("instagram.com");
+        const isLinktree = soc.link.includes("linktr.ee");
+        const btnIcon = isIg ? "fab fa-instagram" : isLinktree ? "fas fa-link" : "fas fa-globe";
+        const btnLabel = isIg ? "Visit Page" : isLinktree ? "Official Links" : "Visit Site";
+        return `
     <div class="society-card" data-category="${soc.category}">
         <span class="society-category-badge">${soc.category}</span>
         <img src="${soc.image}" alt="${soc.name}" class="society-logo">
         <h3>${soc.name}</h3>
         <span class="society-type">${soc.type}</span>
         <p>${soc.desc}</p>
-        <a href="${soc.link}" target="_blank" class="society-link-btn">
-            <i class="fab fa-instagram"></i> Visit Page
+        <a href="${soc.link}" target="_blank" rel="noopener noreferrer" class="society-link-btn">
+            <i class="${btnIcon}"></i> ${btnLabel}
         </a>
     </div>
-  `
-      )
+  `;
+      })
       .join("");
 
     dynamicContent.innerHTML = `
     <section class="section section-animate">
         <h2>Student Societies</h2>
-        <p class="section-subtitle">Discover IGDTUW's technical, cultural, creative, literary, and sports communities.</p>
+        <p class="section-subtitle">Discover IGDTUW's technical, cultural, creative, literary, social, and sports communities.</p>
         
         <div id="search-container" style="margin-bottom: 1.25rem;">
             <div class="search-input-wrap">
@@ -4175,16 +5315,6 @@ function solve(input) {
       const year = btn.dataset.year;
       const semester = btn.dataset.semester;
       renderSemesterSubjects(branchId, year, semester);
-    } else if (e.target.closest(".roadmap-card")) {
-      const card = e.target.closest(".roadmap-card");
-      const key = card.dataset.roadmap;
-      // Open PDF directly
-      const pdfUrl = roadmapData[key].pdf;
-      if (pdfUrl) {
-        window.open(pdfUrl, "_blank");
-      } else {
-        alert("Roadmap PDF coming soon!");
-      }
     } else if (e.target.id === "back-to-semesters") {
       const btn = e.target;
       const branchId = btn.dataset.branch;
@@ -4215,7 +5345,12 @@ function solve(input) {
     } else if (e.target.closest(".roadmap-card")) {
       const card = e.target.closest(".roadmap-card");
       const key = card.dataset.roadmap;
-      renderRoadmapDetails(key);
+      const pdfUrl = roadmapData[key]?.pdf;
+      if (pdfUrl) {
+        window.open(pdfUrl, "_blank", "noopener");
+      } else {
+        renderRoadmapDetails(key);
+      }
     }
   });
 
@@ -4262,6 +5397,7 @@ function solve(input) {
       longMin: 15,
       musicMode: "lofi",
       volume: 0.6,
+      spotifyUrl: "",
     };
 
     const getPomodoroPrefs = () => {
@@ -4383,9 +5519,14 @@ function solve(input) {
           
           <!-- Music Mode Selector -->
           <div class="music-modes">
-            <button id="lofi-mode" class="music-mode-button ${prefs.musicMode === "lofi" ? "active" : ""}"><i class="fas fa-headphones"></i> Lofi</button>
-            <button id="chill-mode" class="music-mode-button ${prefs.musicMode === "chill" ? "active" : ""}"><i class="fas fa-mug-hot"></i> Chill</button>
-            <button id="rainy-mode" class="music-mode-button ${prefs.musicMode === "rainy" ? "active" : ""}"><i class="fas fa-cloud-rain"></i> Rainy Day</button>
+            <button type="button" data-music-mode="lofi" class="music-mode-button ${prefs.musicMode === "lofi" ? "active" : ""}"><i class="fas fa-headphones"></i> Lofi</button>
+            <button type="button" data-music-mode="chill" class="music-mode-button ${prefs.musicMode === "chill" ? "active" : ""}"><i class="fas fa-mug-hot"></i> Chill</button>
+            <button type="button" data-music-mode="rainy" class="music-mode-button ${prefs.musicMode === "rainy" ? "active" : ""}"><i class="fas fa-cloud-rain"></i> Rainy Day</button>
+            <button type="button" data-music-mode="brown" class="music-mode-button ${prefs.musicMode === "brown" ? "active" : ""}"><i class="fas fa-wave-square"></i> Brown Noise</button>
+            <button type="button" data-music-mode="white" class="music-mode-button ${prefs.musicMode === "white" ? "active" : ""}"><i class="fas fa-wind"></i> White Noise</button>
+            <button type="button" data-music-mode="waves" class="music-mode-button ${prefs.musicMode === "waves" ? "active" : ""}"><i class="fas fa-water"></i> Ocean Waves</button>
+            <button type="button" data-music-mode="binaural" class="music-mode-button ${prefs.musicMode === "binaural" ? "active" : ""}"><i class="fas fa-brain"></i> Alpha Focus</button>
+            <button type="button" data-music-mode="fireplace" class="music-mode-button ${prefs.musicMode === "fireplace" ? "active" : ""}"><i class="fas fa-fire"></i> Fireplace</button>
           </div>
           <audio id="audio-player" loop></audio>
           <div class="music-controls-bar">
@@ -4394,6 +5535,30 @@ function solve(input) {
               <i class="fas fa-volume-up"></i>
               <input type="range" id="music-volume" min="0" max="1" step="0.05" value="${prefs.volume}" />
             </label>
+          </div>
+
+          <!-- Spotify Playlist Embed -->
+          <div class="pomodoro-tasks-section" style="margin-top: 1.5rem;">
+            <div class="pomodoro-tasks-header">
+              <h3 style="margin: 0; font-size: 0.98rem; justify-content: flex-start;">
+                <i class="fab fa-spotify" style="color: #1db954;"></i>
+                <span>Spotify Player</span>
+              </h3>
+              <button type="button" id="spotify-clear-btn" class="clear-tasks-btn">Clear</button>
+            </div>
+            <div class="task-input-row">
+              <input
+                type="url"
+                id="spotify-url-input"
+                placeholder="Paste any Spotify playlist, album, or track link..."
+                value="${escapeHtml(prefs.spotifyUrl || "")}"
+              />
+              <button type="button" id="spotify-load-btn" class="task-add-btn">Load</button>
+            </div>
+            <p style="margin: 0.45rem 0 0.75rem 0; font-size: 0.78rem; color: var(--text-secondary); text-align: left;">
+              Tip: Log in to Spotify in your browser for full songs (Spotify Free plays 30s previews inside embeds).
+            </p>
+            <div id="spotify-embed-container"></div>
           </div>
         </div>
       </div>
@@ -4654,28 +5819,169 @@ function solve(input) {
     });
     renderPomodoroTasks();
 
-    // ================= Music Player =================
+    // ================= Music Player & Web Audio Soundscapes =================
     const audioPlayer = document.getElementById("audio-player");
-    const lofiBtn = document.getElementById("lofi-mode");
-    const chillBtn = document.getElementById("chill-mode");
-    const rainyBtn = document.getElementById("rainy-mode");
+    const modeButtons = document.querySelectorAll(".music-mode-button[data-music-mode]");
     const equalizer = document.getElementById("music-equalizer");
     const playPauseBtn = document.getElementById("play-pause-btn");
     const volumeSlider = document.getElementById("music-volume");
 
-    const tracks = {
+    const fileTracks = {
       lofi: "music/lofi.mp3",
       chill: "music/cozy.mp3",
       rainy: "music/rain.mp3",
     };
 
+    const synthModes = new Set(["brown", "white", "waves", "binaural", "fireplace"]);
     let currentMode = prefs.musicMode || "lofi";
-    audioPlayer.src = tracks[currentMode] || tracks.lofi;
+    let synthState = null;
+
+    function stopSynth() {
+      if (!synthState) return;
+      try {
+        synthState.nodes.forEach((n) => {
+          try { n.stop?.(); } catch (_) {}
+          try { n.disconnect?.(); } catch (_) {}
+        });
+        synthState.ctx?.close?.();
+      } catch (_) {}
+      synthState = null;
+    }
+
+    window.__stopPomodoroSynth = stopSynth;
+
+    function startSynth(mode) {
+      stopSynth();
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return false;
+      const ctx = new AudioCtx();
+      const masterGain = ctx.createGain();
+      const vol = prefs.volume ?? 0.6;
+      masterGain.gain.setValueAtTime(vol * 0.45, ctx.currentTime);
+      masterGain.connect(ctx.destination);
+      const nodes = [masterGain];
+
+      const makeNoiseBuffer = (kind) => {
+        const len = ctx.sampleRate * 4;
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const out = buf.getChannelData(0);
+        if (kind === "brown") {
+          let last = 0;
+          for (let i = 0; i < len; i++) {
+            const w = Math.random() * 2 - 1;
+            last = (last + 0.02 * w) / 1.02;
+            out[i] = last * 3.2;
+          }
+        } else {
+          // Smooth pink-tinted noise so white noise is easy on the ears
+          let b0 = 0, b1 = 0, b2 = 0;
+          for (let i = 0; i < len; i++) {
+            const w = Math.random() * 2 - 1;
+            b0 = 0.997 * b0 + w * 0.029;
+            b1 = 0.985 * b1 + w * 0.032;
+            b2 = 0.950 * b2 + w * 0.048;
+            out[i] = (b0 + b1 + b2 + w * 0.12) * 0.35;
+          }
+        }
+        return buf;
+      };
+
+      if (mode === "brown" || mode === "white") {
+        const src = ctx.createBufferSource();
+        src.buffer = makeNoiseBuffer(mode === "brown" ? "brown" : "pink");
+        src.loop = true;
+        const filter = ctx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = mode === "brown" ? 420 : 1800;
+        src.connect(filter);
+        filter.connect(masterGain);
+        src.start();
+        nodes.push(src, filter);
+      } else if (mode === "waves") {
+        const src = ctx.createBufferSource();
+        src.buffer = makeNoiseBuffer("pink");
+        src.loop = true;
+        const filter = ctx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = 650;
+        const waveGain = ctx.createGain();
+        waveGain.gain.value = 0.45;
+        const lfo = ctx.createOscillator();
+        lfo.frequency.value = 0.11;
+        const lfoDepth = ctx.createGain();
+        lfoDepth.gain.value = 0.35;
+        lfo.connect(lfoDepth);
+        lfoDepth.connect(waveGain.gain);
+        src.connect(filter);
+        filter.connect(waveGain);
+        waveGain.connect(masterGain);
+        src.start();
+        lfo.start();
+        nodes.push(src, filter, waveGain, lfo, lfoDepth);
+      } else if (mode === "binaural") {
+        const merger = ctx.createChannelMerger(2);
+        const leftOsc = ctx.createOscillator();
+        const rightOsc = ctx.createOscillator();
+        const padGain = ctx.createGain();
+        leftOsc.type = "sine";
+        rightOsc.type = "sine";
+        leftOsc.frequency.value = 196;
+        rightOsc.frequency.value = 206; // 10 Hz calm alpha beat
+        padGain.gain.value = 0.22;
+        leftOsc.connect(merger, 0, 0);
+        rightOsc.connect(merger, 0, 1);
+        merger.connect(padGain);
+        padGain.connect(masterGain);
+        leftOsc.start();
+        rightOsc.start();
+        nodes.push(leftOsc, rightOsc, merger, padGain);
+      } else if (mode === "fireplace") {
+        const rumble = ctx.createBufferSource();
+        rumble.buffer = makeNoiseBuffer("brown");
+        rumble.loop = true;
+        const low = ctx.createBiquadFilter();
+        low.type = "lowpass";
+        low.frequency.value = 260;
+
+        // Soft warm crackles
+        const crkLen = ctx.sampleRate * 3;
+        const crkBuf = ctx.createBuffer(1, crkLen, ctx.sampleRate);
+        const crkData = crkBuf.getChannelData(0);
+        for (let i = 0; i < crkLen; i++) {
+          crkData[i] = Math.random() > 0.9982 ? (Math.random() * 2 - 1) * 0.55 : 0;
+        }
+        const crackle = ctx.createBufferSource();
+        crackle.buffer = crkBuf;
+        crackle.loop = true;
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 1900;
+        bp.Q.value = 1.4;
+
+        rumble.connect(low);
+        low.connect(masterGain);
+        crackle.connect(bp);
+        bp.connect(masterGain);
+        rumble.start();
+        crackle.start();
+        nodes.push(rumble, low, crackle, bp);
+      }
+
+      synthState = { ctx, masterGain, nodes };
+      return true;
+    }
+
     audioPlayer.volume = prefs.volume ?? 0.6;
+    if (!synthModes.has(currentMode)) {
+      audioPlayer.src = fileTracks[currentMode] || fileTracks.lofi;
+    }
 
     volumeSlider?.addEventListener("input", () => {
       const vol = parseFloat(volumeSlider.value);
       audioPlayer.volume = vol;
+      if (synthState?.masterGain && synthState?.ctx) {
+        synthState.masterGain.gain.setTargetAtTime(vol * 0.45, synthState.ctx.currentTime, 0.05);
+      }
       prefs.volume = vol;
       savePomodoroPrefs(prefs);
     });
@@ -4690,36 +5996,131 @@ function solve(input) {
       }
     }
 
+    function playActiveMode() {
+      if (synthModes.has(currentMode)) {
+        audioPlayer.pause();
+        const ok = startSynth(currentMode);
+        syncPlayState(ok);
+      } else {
+        stopSynth();
+        const src = fileTracks[currentMode] || fileTracks.lofi;
+        if (!audioPlayer.src.endsWith(src)) {
+          audioPlayer.src = src;
+        }
+        audioPlayer.play().then(() => syncPlayState(true)).catch(() => syncPlayState(false));
+      }
+    }
+
+    function stopActiveMode() {
+      audioPlayer.pause();
+      stopSynth();
+      syncPlayState(false);
+    }
+
     function switchMode(mode) {
       currentMode = mode;
       prefs.musicMode = mode;
       savePomodoroPrefs(prefs);
-
-      [lofiBtn, chillBtn, rainyBtn].forEach((btn) =>
-        btn.classList.remove("active", "lofi-active", "chill-active", "rainy-active")
-      );
-
-      if (mode === "lofi") lofiBtn.classList.add("active", "lofi-active");
-      if (mode === "chill") chillBtn.classList.add("active", "chill-active");
-      if (mode === "rainy") rainyBtn.classList.add("active", "rainy-active");
-
-      audioPlayer.src = tracks[mode];
-      audioPlayer.play().then(() => syncPlayState(true)).catch(() => syncPlayState(false));
+      modeButtons.forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.musicMode === mode);
+      });
+      playActiveMode();
     }
 
     playPauseBtn.addEventListener("click", () => {
-      if (audioPlayer.paused) {
-        if (!audioPlayer.src) audioPlayer.src = tracks[currentMode];
-        audioPlayer.play().then(() => syncPlayState(true)).catch(() => {});
+      const isPlaying = synthModes.has(currentMode) ? Boolean(synthState) : !audioPlayer.paused;
+      if (isPlaying) {
+        stopActiveMode();
       } else {
-        audioPlayer.pause();
-        syncPlayState(false);
+        playActiveMode();
       }
     });
 
-    lofiBtn.addEventListener("click", () => switchMode("lofi"));
-    chillBtn.addEventListener("click", () => switchMode("chill"));
-    rainyBtn.addEventListener("click", () => switchMode("rainy"));
+    modeButtons.forEach((btn) => {
+      btn.addEventListener("click", () => switchMode(btn.dataset.musicMode));
+    });
+
+    // ================= Spotify Embed Player =================
+    const spotifyUrlInput = document.getElementById("spotify-url-input");
+    const spotifyLoadBtn = document.getElementById("spotify-load-btn");
+    const spotifyClearBtn = document.getElementById("spotify-clear-btn");
+    const spotifyEmbedContainer = document.getElementById("spotify-embed-container");
+
+    const parseSpotifyEmbed = (rawInput) => {
+      const val = (rawInput || "").trim();
+      if (!val) return null;
+      const urlMatch = val.match(
+        /open\.spotify\.com\/(?:intl-[a-z]+\/)?(playlist|album|track|episode|show)\/([a-zA-Z0-9]+)/i
+      );
+      if (urlMatch) {
+        const type = urlMatch[1].toLowerCase();
+        return {
+          embedUrl: `https://open.spotify.com/embed/${type}/${urlMatch[2]}?utm_source=generator&theme=0`,
+          height: type === "track" || type === "episode" ? 152 : 352,
+        };
+      }
+      const uriMatch = val.match(/^spotify:(playlist|album|track|episode|show):([a-zA-Z0-9]+)$/i);
+      if (uriMatch) {
+        const type = uriMatch[1].toLowerCase();
+        return {
+          embedUrl: `https://open.spotify.com/embed/${type}/${uriMatch[2]}?utm_source=generator&theme=0`,
+          height: type === "track" || type === "episode" ? 152 : 352,
+        };
+      }
+      return null;
+    };
+
+    const renderSpotifyEmbed = (rawUrl) => {
+      if (!spotifyEmbedContainer) return;
+      if (!rawUrl) {
+        spotifyEmbedContainer.innerHTML = "";
+        return;
+      }
+      const parsed = parseSpotifyEmbed(rawUrl);
+      if (!parsed) {
+        spotifyEmbedContainer.innerHTML = `<div class="calc-status-banner error" style="margin-top:0;">Please paste a valid Spotify playlist, album, or track link (e.g. https://open.spotify.com/playlist/...).</div>`;
+        return;
+      }
+      spotifyEmbedContainer.innerHTML = `
+        <iframe
+          style="border-radius: 12px; margin-top: 0.35rem;"
+          src="${parsed.embedUrl}"
+          width="100%"
+          height="${parsed.height}"
+          frameborder="0"
+          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+          loading="lazy"
+          title="Spotify Study Player"
+        ></iframe>
+      `;
+    };
+
+    if (prefs.spotifyUrl) {
+      renderSpotifyEmbed(prefs.spotifyUrl);
+    }
+
+    const handleSpotifyLoad = () => {
+      const url = (spotifyUrlInput?.value || "").trim();
+      const parsed = parseSpotifyEmbed(url);
+      if (!parsed) {
+        renderSpotifyEmbed(url);
+        return;
+      }
+      prefs.spotifyUrl = url;
+      savePomodoroPrefs(prefs);
+      renderSpotifyEmbed(url);
+    };
+
+    spotifyLoadBtn?.addEventListener("click", handleSpotifyLoad);
+    spotifyUrlInput?.addEventListener("keypress", (e) => {
+      if (e.key === "Enter") handleSpotifyLoad();
+    });
+    spotifyClearBtn?.addEventListener("click", () => {
+      if (spotifyUrlInput) spotifyUrlInput.value = "";
+      prefs.spotifyUrl = "";
+      savePomodoroPrefs(prefs);
+      renderSpotifyEmbed("");
+    });
   };
 
   document.getElementById("pomodoro-link").addEventListener("click", (e) => {
@@ -5099,9 +6500,11 @@ function solve(input) {
     else if (mainPage === "events") renderEventCalendar(false);
     else if (mainPage === "pomodoro") renderPomodoro(false);
     else if (mainPage === "tools") renderToolkit(parts[1] || "merge-pdf", false);
-    else if (mainPage === "about") renderAboutUs(false);
+    else if (mainPage === "about") renderAboutUs(false, parts[1] === "share-notes" ? "Share Notes / PYQs" : null);
     // Specific fix for Roadmaps: if hash is #roadmaps, go home and scroll
-    else if (mainPage === "roadmaps") {
+    else if (mainPage === "roadmap" && parts[1]) {
+      renderRoadmapDetails(parts[1], false);
+    } else if (mainPage === "roadmaps") {
       renderHome(false);
       setTimeout(() => {
         const section = document.getElementById("roadmaps-section");
@@ -5146,11 +6549,11 @@ function solve(input) {
       else if (s.page === "societies") renderSocieties(false);
       else if (s.page === "games") renderGames(false);
       else if (s.page === "cgpa") renderPerformance(false);
-      else if (s.page === "about") renderAboutUs(false);
+      else if (s.page === "about") renderAboutUs(false, s.topic || null);
       else if (s.page === "events") renderEventCalendar(false);
       else if (s.page === "pomodoro") renderPomodoro(false);
       else if (s.page === "tools") renderToolkit(s.tool || "merge-pdf", false);
-      else if (s.page === "roadmap-detail") renderRoadmapDetails(s.key);
+      else if (s.page === "roadmap-detail") renderRoadmapDetails(s.key, false);
       else if (s.page === "years") renderBranchYears(s.branchId, false);
       else if (s.page === "semesters")
         renderYearSemesters(s.branchId, s.year, false);
@@ -5217,6 +6620,7 @@ function solve(input) {
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (portalsModal?.classList.contains("open")) closePortalsModal();
+      if (iosInstallModal?.classList.contains("open")) closeIosInstallModal();
       if (chatbotBox.classList.contains("open")) setChatbotOpen(false);
       closeMobileMenu();
     }
@@ -5243,21 +6647,48 @@ function solve(input) {
 
   let deferredInstallPrompt = null;
   const installAppBtn = document.getElementById("install-app-btn");
+  const iosInstallModal = document.getElementById("ios-install-modal");
+  const iosInstallClose = document.getElementById("ios-install-close");
+  const iosInstallOverlay = document.getElementById("ios-install-overlay");
+
+  const openIosInstallModal = () => iosInstallModal?.classList.add("open");
+  const closeIosInstallModal = () => iosInstallModal?.classList.remove("open");
+
+  iosInstallClose?.addEventListener("click", closeIosInstallModal);
+  iosInstallOverlay?.addEventListener("click", closeIosInstallModal);
+
+  const isIosDevice =
+    /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isStandalonePwa =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true;
+
+  if (isIosDevice && !isStandalonePwa && installAppBtn) {
+    installAppBtn.innerHTML = `<i class="fas fa-plus-square"></i> Add to iPhone`;
+    installAppBtn.style.display = "inline-flex";
+  }
 
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
     if (installAppBtn) {
+      installAppBtn.innerHTML = `<i class="fas fa-download"></i> Install App`;
       installAppBtn.style.display = "inline-flex";
     }
   });
 
   installAppBtn?.addEventListener("click", async () => {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    await deferredInstallPrompt.userChoice;
-    deferredInstallPrompt = null;
-    installAppBtn.style.display = "none";
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installAppBtn.style.display = "none";
+      return;
+    }
+    if (isIosDevice && !isStandalonePwa) {
+      openIosInstallModal();
+    }
   });
 
   window.addEventListener("appinstalled", () => {
