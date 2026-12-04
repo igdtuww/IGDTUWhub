@@ -1,4 +1,4 @@
-const CACHE_NAME = "igdtuwhub-v2";
+const CACHE_NAME = "igdtuwhub-v3";
 const CORE_ASSETS = [
   "./",
   "./index.html",

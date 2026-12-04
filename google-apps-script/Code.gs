@@ -12,7 +12,35 @@
  */
 
 const FOLDER_NAME = "IGDTUWHub Submitted Notes";
-const MAX_EMAIL_ATTACHMENT_BYTES = 18 * 1024 * 1024; // Gmail attachment limit (~25 MB; keep safe margin)
+const MAX_FILE_BYTES = 15 * 1024 * 1024;
+const MAX_EMAIL_ATTACHMENT_BYTES = 15 * 1024 * 1024; // Safe under Gmail's 25 MB limit
+const MAX_UPLOADS_PER_HOUR = 20;
+const ALLOWED_EXTENSIONS = ["pdf", "doc", "docx", "ppt", "pptx", "zip", "png", "jpg", "jpeg"];
+
+function truncate_(value, maxLen) {
+  return (value || "").toString().trim().slice(0, maxLen);
+}
+
+function getFileExtension_(fileName) {
+  const name = (fileName || "").toString().trim().toLowerCase();
+  const dotIdx = name.lastIndexOf(".");
+  return dotIdx > 0 && dotIdx < name.length - 1 ? name.slice(dotIdx + 1) : "";
+}
+
+function isRateLimited_() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(3000)) return false;
+  try {
+    const cache = CacheService.getScriptCache();
+    const hourKey = "uploads_" + Utilities.formatDate(new Date(), "UTC", "yyyyMMddHH");
+    const count = parseInt(cache.get(hourKey) || "0", 10);
+    if (count >= MAX_UPLOADS_PER_HOUR) return true;
+    cache.put(hourKey, String(count + 1), 3600);
+    return false;
+  } finally {
+    lock.releaseLock();
+  }
+}
 
 function getOrCreateNotesFolder_() {
   const folders = DriveApp.getFoldersByName(FOLDER_NAME);
@@ -29,26 +57,69 @@ function doPost(e) {
     }
 
     const payload = JSON.parse(e.postData.contents);
-    const senderName = (payload.name || "Anonymous Student").toString().trim();
-    const senderEmail = (payload.email || "Not provided").toString().trim();
-    const topic = (payload.topic || "Share Notes / PYQs").toString().trim();
-    const subjectInfo = (payload.subjectInfo || "Not specified").toString().trim();
-    const driveLink = (payload.driveLink || "").toString().trim();
-    const message = (payload.message || "").toString().trim();
+    if (!payload || typeof payload !== "object" || payload.botcheck === true) {
+      return jsonResponse_({ ok: false, error: "Submission rejected." });
+    }
+
+    const senderName = truncate_(payload.name, 100) || "Anonymous Student";
+    const senderEmail = truncate_(payload.email, 150) || "Not provided";
+    const topic = truncate_(payload.topic, 80) || "Share Notes / PYQs";
+    const subjectInfo = truncate_(payload.subjectInfo, 200) || "Not specified";
+    const driveLink = truncate_(payload.driveLink, 500);
+    const message = truncate_(payload.message, 1000);
+    const hasFile = Boolean(payload.fileBase64 || payload.fileName);
+
+    if (!message && !driveLink && !hasFile) {
+      return jsonResponse_({ ok: false, error: "Empty submission." });
+    }
+
+    if (driveLink && !/^https:\/\//i.test(driveLink)) {
+      return jsonResponse_({ ok: false, error: "Drive link must start with https://" });
+    }
+
+    let fileBytes = null;
+    let fileMimeType = "application/pdf";
+    let cleanFileName = "";
+
+    if (hasFile) {
+      if (typeof payload.fileBase64 !== "string" || typeof payload.fileName !== "string") {
+        return jsonResponse_({ ok: false, error: "Invalid file payload." });
+      }
+      const ext = getFileExtension_(payload.fileName);
+      if (ALLOWED_EXTENSIONS.indexOf(ext) === -1) {
+        return jsonResponse_({
+          ok: false,
+          error: "File type not allowed. Allowed: PDF, DOC, DOCX, PPT, PPTX, ZIP, PNG, JPG.",
+        });
+      }
+      if (payload.fileBase64.length > MAX_FILE_BYTES * 1.45) {
+        return jsonResponse_({ ok: false, error: "File exceeds 15 MB limit." });
+      }
+      fileBytes = Utilities.base64Decode(payload.fileBase64);
+      if (!fileBytes.length || fileBytes.length > MAX_FILE_BYTES) {
+        return jsonResponse_({ ok: false, error: "File must be between 1 byte and 15 MB." });
+      }
+      fileMimeType = truncate_(payload.mimeType, 120) || "application/pdf";
+      cleanFileName = truncate_(payload.fileName, 120).replace(/[^\w.\-() ]+/g, "_");
+    }
+
+    if (isRateLimited_()) {
+      return jsonResponse_({
+        ok: false,
+        error: "Hourly upload limit reached. Please try again later or share a Google Drive link.",
+      });
+    }
 
     let savedFileUrl = "";
     let savedFileBlob = null;
     let savedFileName = "";
 
-    if (payload.fileBase64 && payload.fileName) {
+    if (fileBytes) {
       const folder = getOrCreateNotesFolder_();
-      const bytes = Utilities.base64Decode(payload.fileBase64);
-      const mimeType = payload.mimeType || "application/pdf";
       const safeStamp = Utilities.formatDate(new Date(), "Asia/Kolkata", "yyyyMMdd-HHmm");
-      const cleanName = payload.fileName.replace(/[^\w.\-() ]+/g, "_");
-      savedFileName = `${safeStamp}_${cleanName}`;
+      savedFileName = `${safeStamp}_${cleanFileName}`;
 
-      savedFileBlob = Utilities.newBlob(bytes, mimeType, savedFileName);
+      savedFileBlob = Utilities.newBlob(fileBytes, fileMimeType, savedFileName);
       const createdFile = folder.createFile(savedFileBlob);
       createdFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
       savedFileUrl = createdFile.getUrl();

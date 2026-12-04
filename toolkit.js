@@ -110,6 +110,34 @@
     return { base: name.slice(0, lastDot), ext: name.slice(lastDot) };
   };
 
+  const resolveOutputName = (rawValue, fallbackBase, requiredExt = "") => {
+    const cleaned = String(rawValue || "")
+      .trim()
+      .replace(/[\\/:*?"<>|]+/g, "_");
+    if (!cleaned) {
+      return requiredExt ? `${fallbackBase}${requiredExt}` : fallbackBase;
+    }
+    if (!requiredExt) return cleaned;
+    return cleaned.toLowerCase().endsWith(requiredExt.toLowerCase())
+      ? cleaned
+      : `${cleaned}${requiredExt}`;
+  };
+
+  const bindAutoOutputName = (inputEl) => {
+    if (!inputEl) return;
+    inputEl.addEventListener("input", () => {
+      inputEl.dataset.userEdited = inputEl.value.trim() ? "1" : "";
+    });
+  };
+
+  const setDefaultOutputName = (inputEl, defaultName, forceReset = false) => {
+    if (!inputEl) return;
+    if (forceReset) inputEl.dataset.userEdited = "";
+    if (!inputEl.dataset.userEdited) {
+      inputEl.value = defaultName;
+    }
+  };
+
   const ensureUniqueName = (name, usedSet) => {
     if (!usedSet.has(name)) {
       usedSet.add(name);
@@ -189,10 +217,13 @@
         inputEl.click();
       }
     });
-    inputEl.addEventListener("change", () => {
+    inputEl.addEventListener("change", async () => {
       if (inputEl.files && inputEl.files.length > 0) {
-        onFiles(Array.from(inputEl.files));
-        inputEl.value = "";
+        try {
+          await onFiles(Array.from(inputEl.files));
+        } finally {
+          inputEl.value = "";
+        }
       }
     });
     ["dragenter", "dragover"].forEach((evt) => {
@@ -215,38 +246,227 @@
     });
   };
 
-  const loadImageElement = (file) =>
+  const inferImageMime = (name = "") => {
+    const ext = splitFilename(String(name).toLowerCase()).ext;
+    const map = {
+      ".png": "image/png",
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".webp": "image/webp",
+      ".gif": "image/gif",
+      ".bmp": "image/bmp",
+      ".svg": "image/svg+xml",
+      ".avif": "image/avif",
+    };
+    return map[ext] || "";
+  };
+
+  const isSupportedImageFile = (file) =>
+    Boolean(file) &&
+    ((file.type && file.type.startsWith("image/")) ||
+      /\.(png|jpe?g|webp|gif|bmp|avif|svg|heic|heif)$/i.test(file.name || ""));
+
+  const loadImageViaSrc = (src) =>
     new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file);
       const img = new Image();
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        resolve(img);
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        reject(new Error(`Could not load image "${file.name}".`));
-      };
-      img.src = url;
+      img.decoding = "sync";
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Image decode failed."));
+      img.src = src;
     });
+
+  const readBlobAsDataUrl = (blob) =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("FileReader failed."));
+      reader.readAsDataURL(blob);
+    });
+
+  const readBlobHeadAscii = async (blob, len = 32) => {
+    try {
+      const head = new Uint8Array(await blob.slice(0, len).arrayBuffer());
+      return Array.from(head)
+        .map((b) => (b >= 32 && b < 127 ? String.fromCharCode(b) : " "))
+        .join("")
+        .toLowerCase();
+    } catch {
+      return "";
+    }
+  };
+
+  const isHeicSignature = (ascii) => /ftyp(heic|heix|hevc|hevx|mif1|msf1)/.test(ascii || "");
+
+  let heicLoaderPromise = null;
+  const heicConvertedCache = new WeakMap();
+
+  const ensureHeic2Any = () => {
+    if (typeof window.heic2any === "function") return Promise.resolve(window.heic2any);
+    if (heicLoaderPromise) return heicLoaderPromise;
+    const cdns = [
+      "https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js",
+      "https://unpkg.com/heic2any@0.0.4/dist/heic2any.min.js",
+    ];
+    const loadScript = (url) =>
+      new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = url;
+        s.async = true;
+        s.onload = () =>
+          typeof window.heic2any === "function"
+            ? resolve(window.heic2any)
+            : reject(new Error("HEIC converter script did not initialize."));
+        s.onerror = () => reject(new Error("Failed to load HEIC converter script."));
+        document.head.appendChild(s);
+      });
+    heicLoaderPromise = (async () => {
+      for (const url of cdns) {
+        try {
+          return await loadScript(url);
+        } catch {
+          // try next CDN
+        }
+      }
+      heicLoaderPromise = null;
+      throw new Error("Could not load HEIC converter library. Check your internet connection.");
+    })();
+    return heicLoaderPromise;
+  };
+
+  const convertHeicBlob = async (fileOrBlob, name) => {
+    if (fileOrBlob && typeof fileOrBlob === "object" && heicConvertedCache.has(fileOrBlob)) {
+      return heicConvertedCache.get(fileOrBlob);
+    }
+    const heic2any = await ensureHeic2Any();
+    const heicInput = new Blob([fileOrBlob], { type: "image/heic" });
+    const out = await heic2any({
+      blob: heicInput,
+      toType: "image/jpeg",
+      quality: 0.94,
+    });
+    const converted = Array.isArray(out) ? out[0] : out;
+    if (!(converted instanceof Blob) || converted.size === 0) {
+      throw new Error(`Could not convert HEIC photo "${name}".`);
+    }
+    if (fileOrBlob && typeof fileOrBlob === "object") {
+      heicConvertedCache.set(fileOrBlob, converted);
+    }
+    return converted;
+  };
+
+  const detectUnsupportedImageReason = async (blob, name) => {
+    if (!blob || blob.size === 0) {
+      return `"${name}" is empty (0 bytes).`;
+    }
+    const ascii = await readBlobHeadAscii(blob);
+    if (isHeicSignature(ascii)) {
+      return `Could not decode Apple HEIC/HEIF photo "${name}". Check your internet connection or try converting to JPG/PNG.`;
+    }
+    if (ascii.trimStart().startsWith("<!doctype") || ascii.trimStart().startsWith("<html")) {
+      return `"${name}" is a webpage/HTML file, not a valid image.`;
+    }
+    return `Could not load image "${name}" — the file may be corrupted or in an unsupported format.`;
+  };
+
+  const decodeStandardBlobToImage = async (blob) => {
+    // 1. Standard object URL decode
+    const objUrl = URL.createObjectURL(blob);
+    try {
+      return await loadImageViaSrc(objUrl);
+    } catch {
+      // Continue to fallback decoders
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
+
+    // 2. FileReader Data URL fallback (avoids blob: restrictions or stale handles)
+    try {
+      const dataUrl = await readBlobAsDataUrl(blob);
+      if (dataUrl && dataUrl.startsWith("data:")) {
+        return await loadImageViaSrc(dataUrl);
+      }
+    } catch {
+      // Continue to ImageBitmap fallback
+    }
+
+    // 3. createImageBitmap fallback (handles certain EXIF/oversized PNG variants)
+    if (typeof createImageBitmap === "function") {
+      let bitmap = null;
+      try {
+        bitmap = await createImageBitmap(blob);
+        const c = document.createElement("canvas");
+        c.width = bitmap.width;
+        c.height = bitmap.height;
+        c.getContext("2d").drawImage(bitmap, 0, 0);
+        const pngDataUrl = c.toDataURL("image/png");
+        c.width = 0;
+        c.height = 0;
+        return await loadImageViaSrc(pngDataUrl);
+      } catch {
+        // Fall through
+      } finally {
+        if (bitmap && typeof bitmap.close === "function") bitmap.close();
+      }
+    }
+    return null;
+  };
+
+  const loadImageElement = async (fileOrBlob, overrideName) => {
+    const name = overrideName || fileOrBlob?.name || "image";
+    if (fileOrBlob && typeof fileOrBlob === "object" && heicConvertedCache.has(fileOrBlob)) {
+      const cachedImg = await decodeStandardBlobToImage(heicConvertedCache.get(fileOrBlob));
+      if (cachedImg) return cachedImg;
+    }
+
+    const blob =
+      fileOrBlob instanceof Blob && !fileOrBlob.type && inferImageMime(name)
+        ? new Blob([fileOrBlob], { type: inferImageMime(name) })
+        : fileOrBlob;
+
+    const directImg = await decodeStandardBlobToImage(blob);
+    if (directImg) return directImg;
+
+    // 4. Apple HEIC/HEIF fallback decoder (even when renamed to .png/.jpg)
+    const ascii = await readBlobHeadAscii(blob);
+    const looksHeic =
+      isHeicSignature(ascii) ||
+      /\.(heic|heif)$/i.test(name) ||
+      /image\/(heic|heif)/i.test(fileOrBlob?.type || "");
+
+    if (looksHeic) {
+      try {
+        const jpegBlob = await convertHeicBlob(fileOrBlob, name);
+        const heicImg = await decodeStandardBlobToImage(jpegBlob);
+        if (heicImg) return heicImg;
+      } catch (err) {
+        throw new Error(err?.message || `Could not convert HEIC photo "${name}".`);
+      }
+    }
+
+    throw new Error(await detectUnsupportedImageReason(blob, name));
+  };
 
   const canvasToBlob = (canvas, mime, quality) =>
     new Promise((resolve) => {
       canvas.toBlob((blob) => resolve(blob), mime, quality);
     });
 
+  const renderThumbFromImage = (img, maxDim = 160) => {
+    const scale = Math.min(1, maxDim / Math.max(1, img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const url = c.toDataURL("image/jpeg", 0.82);
+    c.width = 0;
+    c.height = 0;
+    return { url, width: img.naturalWidth, height: img.naturalHeight };
+  };
+
   const renderImageThumbMeta = async (file, maxDim = 160) => {
     try {
       const img = await loadImageElement(file);
-      const scale = Math.min(1, maxDim / Math.max(1, img.naturalWidth, img.naturalHeight));
-      const c = document.createElement("canvas");
-      c.width = Math.max(1, Math.round(img.naturalWidth * scale));
-      c.height = Math.max(1, Math.round(img.naturalHeight * scale));
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      const url = c.toDataURL("image/jpeg", 0.82);
-      c.width = 0;
-      c.height = 0;
-      return { url, width: img.naturalWidth, height: img.naturalHeight };
+      return renderThumbFromImage(img, maxDim);
     } catch {
       return { url: null, width: 0, height: 0 };
     }
@@ -284,7 +504,7 @@
     if (!file) return null;
     if (fileThumbCache.has(file)) return fileThumbCache.get(file);
     let url = null;
-    if (file.type && file.type.startsWith("image/")) {
+    if (isSupportedImageFile(file)) {
       const m = await renderImageThumbMeta(file, 110);
       url = m.url;
     } else if ((file.name && file.name.toLowerCase().endsWith(".pdf")) || file.type === "application/pdf") {
@@ -443,8 +663,7 @@
           copied.forEach((p) => merged.addPage(p));
         }
         const outBytes = await merged.save();
-        let outName = (document.getElementById("merge-filename").value || "merged-igdtuwhub.pdf").trim();
-        if (!outName.toLowerCase().endsWith(".pdf")) outName += ".pdf";
+        const outName = resolveOutputName(document.getElementById("merge-filename")?.value, "merged-igdtuwhub", ".pdf");
         downloadBlob(new Blob([outBytes], { type: "application/pdf" }), outName);
         setStatus(statusEl, `Merged ${filesList.length} PDFs (${merged.getPageCount()} pages) successfully!`, "success");
       } catch (err) {
@@ -487,6 +706,10 @@
               <label for="split-pages"><i class="fas fa-list-ol"></i> Pages to Extract (e.g. 1-3, 5)</label>
               <input type="text" id="split-pages" class="tool-input" placeholder="e.g. 1-3, 5" />
             </div>
+            <div class="tool-field">
+              <label for="split-filename"><i class="fas fa-file-signature"></i> Output Filename</label>
+              <input type="text" id="split-filename" class="tool-input" placeholder="Auto (e.g. notes_extracted.pdf)" />
+            </div>
           </div>
         </div>
         <div class="tool-actions-bar">
@@ -508,21 +731,35 @@
     const modeSelect = document.getElementById("split-mode");
     const rangeWrap = document.getElementById("split-range-wrap");
     const pagesInput = document.getElementById("split-pages");
+    const splitNameInput = document.getElementById("split-filename");
     const runBtn = document.getElementById("split-run-btn");
     const clearBtn = document.getElementById("split-clear-btn");
     const statusEl = document.getElementById("split-status");
+
+    bindAutoOutputName(splitNameInput);
+    const syncSplitDefaultName = (forceReset = false) => {
+      if (!loaded) {
+        setDefaultOutputName(splitNameInput, "", true);
+        return;
+      }
+      const { base } = splitFilename(loaded.file.name);
+      const def = modeSelect.value === "range" ? `${base}_extracted.pdf` : `${base}_pages.zip`;
+      setDefaultOutputName(splitNameInput, def, forceReset);
+    };
 
     clearBtn.addEventListener("click", () => {
       loaded = null;
       infoEl.innerHTML = "";
       previewGridEl.innerHTML = "";
       pagesInput.value = "";
+      setDefaultOutputName(splitNameInput, "", true);
       runBtn.disabled = true;
       setStatus(statusEl, "");
     });
 
     modeSelect.addEventListener("change", () => {
       rangeWrap.style.display = modeSelect.value === "range" ? "flex" : "none";
+      syncSplitDefaultName();
     });
 
     setupDropZone(dropEl, inputEl, async (picked) => {
@@ -540,6 +777,7 @@
         const bytes = await file.arrayBuffer();
         const pdf = await window.PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
         loaded = { file, bytes, totalPages: pdf.getPageCount() };
+        syncSplitDefaultName(true);
         infoEl.innerHTML = `<div class="tool-selected-pill"><i class="fas fa-file-pdf" style="color:var(--accent-pink);"></i> <strong>${escapeHtml(file.name)}</strong> &bull; ${formatBytes(file.size)} &bull; ${loaded.totalPages} pages <span class="tool-pill-hint">(Click page thumbnails below to pick pages)</span></div>`;
         pagesInput.value = `1-${Math.min(2, loaded.totalPages)}`;
         runBtn.disabled = false;
@@ -619,22 +857,25 @@
           const copied = await outDoc.copyPages(src, indices);
           copied.forEach((p) => outDoc.addPage(p));
           const outBytes = await outDoc.save();
-          downloadBlob(new Blob([outBytes], { type: "application/pdf" }), `${base}_extracted.pdf`);
-          setStatus(statusEl, `Extracted ${indices.length} page(s) successfully!`, "success");
+          const outName = resolveOutputName(splitNameInput?.value, `${base}_extracted`, ".pdf");
+          downloadBlob(new Blob([outBytes], { type: "application/pdf" }), outName);
+          setStatus(statusEl, `Extracted ${indices.length} page(s) as "${outName}"!`, "success");
         } else {
           if (!window.JSZip) throw new Error("ZIP library unavailable.");
           const zip = new window.JSZip();
+          const zipName = resolveOutputName(splitNameInput?.value, `${base}_pages`, ".zip");
+          const entryBase = splitNameInput?.dataset.userEdited ? splitFilename(zipName).base || base : base;
           for (let i = 0; i < loaded.totalPages; i++) {
             setStatus(statusEl, `Splitting page ${i + 1} of ${loaded.totalPages}...`, "info");
             const single = await PDFDocument.create();
             const [page] = await single.copyPages(src, [i]);
             single.addPage(page);
             const pBytes = await single.save();
-            zip.file(`${base}_page_${String(i + 1).padStart(2, "0")}.pdf`, pBytes);
+            zip.file(`${entryBase}_page_${String(i + 1).padStart(2, "0")}.pdf`, pBytes);
           }
           const zipBlob = await zip.generateAsync({ type: "blob" });
-          downloadBlob(zipBlob, `${base}_pages.zip`);
-          setStatus(statusEl, `Split all ${loaded.totalPages} pages into ZIP!`, "success");
+          downloadBlob(zipBlob, zipName);
+          setStatus(statusEl, `Split all ${loaded.totalPages} pages into "${zipName}"!`, "success");
         }
       } catch (err) {
         setStatus(statusEl, err.message || "Error splitting PDF.", "danger");
@@ -683,6 +924,10 @@
                 </select>
               </div>
             </div>
+            <div class="tool-field">
+              <label for="cpdf-filename"><i class="fas fa-file-signature"></i> Output Filename</label>
+              <input type="text" id="cpdf-filename" class="tool-input" placeholder="Auto (e.g. notes_compressed.pdf)" />
+            </div>
           </div>
           <div class="tool-preset-chips">
             <span class="tool-preset-label">Quick target:</span>
@@ -710,9 +955,12 @@
     const presetEl = document.getElementById("cpdf-preset");
     const targetValEl = document.getElementById("cpdf-target-val");
     const targetUnitEl = document.getElementById("cpdf-target-unit");
+    const cpdfNameEl = document.getElementById("cpdf-filename");
     const runBtn = document.getElementById("cpdf-run-btn");
     const clearBtn = document.getElementById("cpdf-clear-btn");
     const statusEl = document.getElementById("cpdf-status");
+
+    bindAutoOutputName(cpdfNameEl);
 
     targetValEl.addEventListener("input", () => {
       if (targetValEl.value.trim()) {
@@ -734,6 +982,7 @@
       selectedFile = null;
       infoEl.innerHTML = "";
       targetValEl.value = "";
+      setDefaultOutputName(cpdfNameEl, "", true);
       container.querySelectorAll("[data-cpdf-preset]").forEach((c) => c.classList.remove("active"));
       runBtn.disabled = true;
       setStatus(statusEl, "");
@@ -747,6 +996,8 @@
         return;
       }
       selectedFile = file;
+      const { base } = splitFilename(file.name);
+      setDefaultOutputName(cpdfNameEl, `${base}_compressed.pdf`, true);
       infoEl.innerHTML = `<div class="tool-selected-pill"><i class="fas fa-file-pdf" style="color:var(--accent-pink);"></i> <strong>${escapeHtml(file.name)}</strong> &bull; Original: ${formatBytes(file.size)}</div>`;
       runBtn.disabled = false;
       setStatus(statusEl, "");
@@ -867,7 +1118,8 @@
         }
 
         const savedPct = (((selectedFile.size - outBlob.size) / selectedFile.size) * 100).toFixed(1);
-        downloadBlob(outBlob, `${base}_compressed.pdf`);
+        const outName = resolveOutputName(cpdfNameEl?.value, `${base}_compressed`, ".pdf");
+        downloadBlob(outBlob, outName);
         if (mode === "target" && targetBytes > 0 && outBlob.size > targetBytes) {
           setStatus(
             statusEl,
@@ -916,7 +1168,7 @@
           <i class="fas fa-images"></i>
           <strong>Drop image(s) here or click to browse</strong>
           <span>Supports JPG, PNG, WebP (single or multiple)</span>
-          <input type="file" id="cimg-input" accept="image/*" multiple hidden />
+          <input type="file" id="cimg-input" accept="image/*,.heic,.heif,image/heic,image/heif" multiple hidden />
         </div>
         <div id="cimg-source-previews" class="tool-source-thumbs"></div>
         <div class="tool-settings-panel">
@@ -953,6 +1205,10 @@
                 </select>
               </div>
             </div>
+            <div class="tool-field">
+              <label for="cimg-filename"><i class="fas fa-file-signature"></i> Output Name / ZIP Name</label>
+              <input type="text" id="cimg-filename" class="tool-input" placeholder="Auto (keeps original + _compressed)" />
+            </div>
           </div>
           <div class="tool-preset-chips">
             <span class="tool-preset-label">Quick target:</span>
@@ -988,11 +1244,29 @@
     const maxWidthSel = document.getElementById("cimg-maxwidth");
     const targetValInput = document.getElementById("cimg-target-val");
     const targetUnitSel = document.getElementById("cimg-target-unit");
+    const cimgNameEl = document.getElementById("cimg-filename");
     const runBtn = document.getElementById("cimg-run-btn");
     const zipBtn = document.getElementById("cimg-zip-btn");
     const clearBtn = document.getElementById("cimg-clear-btn");
     const statusEl = document.getElementById("cimg-status");
     const resultsEl = document.getElementById("cimg-results");
+
+    bindAutoOutputName(cimgNameEl);
+    const syncCimgDefaultName = (forceReset = false) => {
+      if (sourceImages.length === 0) {
+        setDefaultOutputName(cimgNameEl, "", true);
+        return;
+      }
+      if (sourceImages.length === 1) {
+        const mime = formatSel.value;
+        const ext = mime === "image/png" ? ".png" : mime === "image/webp" ? ".webp" : ".jpg";
+        const { base } = splitFilename(sourceImages[0].name);
+        setDefaultOutputName(cimgNameEl, `${base}_compressed${ext}`, forceReset);
+      } else {
+        setDefaultOutputName(cimgNameEl, "compressed-images.zip", forceReset);
+      }
+    };
+    formatSel.addEventListener("change", () => syncCimgDefaultName());
 
     container.querySelectorAll("[data-cimg-preset]").forEach((chip) => {
       chip.addEventListener("click", () => {
@@ -1010,6 +1284,7 @@
       srcPreviewsEl.innerHTML = "";
       resultsEl.innerHTML = "";
       targetValInput.value = "";
+      setDefaultOutputName(cimgNameEl, "", true);
       container.querySelectorAll("[data-cimg-preset]").forEach((c) => c.classList.remove("active"));
       zipBtn.style.display = "none";
       runBtn.disabled = true;
@@ -1023,9 +1298,11 @@
     const renderSourcePreviews = async () => {
       if (sourceImages.length === 0) {
         srcPreviewsEl.innerHTML = "";
+        setDefaultOutputName(cimgNameEl, "", true);
         runBtn.disabled = true;
         return;
       }
+      syncCimgDefaultName();
       runBtn.disabled = false;
       const metaList = await Promise.all(sourceImages.map((f) => renderImageThumbMeta(f, 150)));
       srcPreviewsEl.innerHTML = sourceImages
@@ -1051,7 +1328,7 @@
     };
 
     setupDropZone(dropEl, inputEl, async (picked) => {
-      const valid = picked.filter((f) => f.type.startsWith("image/"));
+      const valid = picked.filter(isSupportedImageFile);
       if (valid.length === 0) {
         setStatus(statusEl, "Please select image files (JPG, PNG, WebP).", "warning");
         return;
@@ -1163,6 +1440,14 @@
         for (let i = 0; i < sourceImages.length; i++) {
           setStatus(statusEl, `Compressing image ${i + 1} of ${sourceImages.length}...`, "info");
           const res = await compressSingle(sourceImages[i], mime, quality, maxWidth, targetBytes);
+          const extMatch = res.filename.match(/(\.[^.]+)$/);
+          const outExt = extMatch ? extMatch[1] : ".jpg";
+          if (sourceImages.length === 1 && cimgNameEl?.value.trim()) {
+            res.filename = resolveOutputName(cimgNameEl.value, splitFilename(res.filename).base, outExt);
+          } else if (sourceImages.length > 1 && cimgNameEl?.dataset.userEdited) {
+            const customBase = splitFilename(resolveOutputName(cimgNameEl.value, "compressed", "")).base;
+            if (customBase) res.filename = `${customBase}_${String(i + 1).padStart(2, "0")}${outExt}`;
+          }
           processedResults.push(res);
 
           const previewUrl = URL.createObjectURL(res.blob);
@@ -1173,16 +1458,27 @@
           card.className = "tool-preview-card";
           card.innerHTML = `
             <img src="${previewUrl}" alt="${escapeHtml(res.filename)}" />
-            <div class="tool-preview-name">${escapeHtml(res.filename)}</div>
+            <input type="text" class="tool-input tool-card-rename" data-cimg-rename="${i}" value="${escapeHtml(res.filename)}" aria-label="Output filename" />
             <div class="tool-preview-meta">${formatBytes(res.origSize)} → <strong>${formatBytes(res.blob.size)}</strong> (${diffRaw > 0 ? `-${diffPct}%` : `+${Math.abs(diffRaw).toFixed(1)}%`})</div>
             <button type="button" class="note-mini-btn save" data-dl-idx="${i}"><i class="fas fa-download"></i> Download</button>
           `;
           resultsEl.appendChild(card);
         }
 
+        resultsEl.querySelectorAll("[data-cimg-rename]").forEach((inp) => {
+          inp.addEventListener("input", () => {
+            const item = processedResults[parseInt(inp.dataset.cimgRename, 10)];
+            if (!item) return;
+            const extMatch = item.filename.match(/(\.[^.]+)$/);
+            const outExt = extMatch ? extMatch[1] : ".jpg";
+            item.filename = resolveOutputName(inp.value, splitFilename(item.filename).base, outExt);
+          });
+        });
+
         resultsEl.querySelectorAll("[data-dl-idx]").forEach((btn) => {
           btn.addEventListener("click", () => {
-            const item = processedResults[parseInt(btn.dataset.dlIdx, 10)];
+            const idx = parseInt(btn.dataset.dlIdx, 10);
+            const item = processedResults[idx];
             if (item) downloadBlob(item.blob, item.filename);
           });
         });
@@ -1204,7 +1500,8 @@
         zip.file(ensureUniqueName(item.filename, used), item.blob);
       });
       const blob = await zip.generateAsync({ type: "blob" });
-      downloadBlob(blob, "compressed-images.zip");
+      const zipName = resolveOutputName(cimgNameEl?.value, "compressed-images", ".zip");
+      downloadBlob(blob, zipName);
     });
   };
 
@@ -1222,7 +1519,7 @@
           <i class="fas fa-images"></i>
           <strong>Drop images here or click to browse</strong>
           <span>JPG, PNG, WebP — reorder pages below</span>
-          <input type="file" id="i2p-input" accept="image/*" multiple hidden />
+          <input type="file" id="i2p-input" accept="image/*,.heic,.heif,image/heic,image/heif" multiple hidden />
         </div>
         <div id="i2p-list" class="tool-file-list"></div>
         <div class="tool-settings-panel">
@@ -1251,6 +1548,10 @@
                 <option value="0">None (Full Bleed)</option>
                 <option value="40">Wide</option>
               </select>
+            </div>
+            <div class="tool-field">
+              <label for="i2p-filename"><i class="fas fa-file-signature"></i> Output Filename</label>
+              <input type="text" id="i2p-filename" class="tool-input" value="images-igdtuwhub.pdf" />
             </div>
           </div>
         </div>
@@ -1331,20 +1632,37 @@
     };
 
     setupDropZone(dropEl, inputEl, async (picked) => {
-      const valid = picked.filter((f) => f.type.startsWith("image/"));
+      const valid = picked.filter(isSupportedImageFile);
       if (valid.length === 0) {
-        setStatus(statusEl, "Please choose valid image files.", "warning");
+        setStatus(statusEl, "Please choose valid image files (JPG, PNG, WebP).", "warning");
         return;
       }
-      const enriched = await Promise.all(
-        valid.map(async (file) => {
-          const meta = await renderImageThumbMeta(file, 120);
-          return { file, thumbUrl: meta.url, width: meta.width, height: meta.height };
-        })
-      );
-      images.push(...enriched);
-      setStatus(statusEl, "");
-      renderList();
+
+      setStatus(statusEl, `Loading ${valid.length} image(s)...`, "info");
+      const added = [];
+      const failedMsgs = [];
+      for (const file of valid) {
+        try {
+          const buf = await file.arrayBuffer();
+          const rawBlob = new Blob([buf], { type: file.type || inferImageMime(file.name) });
+          const img = await loadImageElement(rawBlob, file.name);
+          const sourceBlob = heicConvertedCache.get(rawBlob) || rawBlob;
+          const meta = renderThumbFromImage(img, 120);
+          added.push({ file, sourceBlob, thumbUrl: meta.url, width: meta.width, height: meta.height });
+        } catch (err) {
+          failedMsgs.push(err?.message || `Could not load image "${file.name}".`);
+        }
+      }
+
+      if (added.length > 0) {
+        images.push(...added);
+        renderList();
+      }
+      if (failedMsgs.length > 0) {
+        setStatus(statusEl, failedMsgs[0], added.length > 0 ? "warning" : "danger");
+      } else {
+        setStatus(statusEl, "");
+      }
     });
 
     clearBtn.addEventListener("click", () => {
@@ -1366,19 +1684,25 @@
 
         for (let i = 0; i < images.length; i++) {
           setStatus(statusEl, `Adding image ${i + 1} of ${images.length}...`, "info");
-          const img = await loadImageElement(images[i].file);
+          const img = await loadImageElement(images[i].sourceBlob || images[i].file, images[i].file.name);
+
+          const maxSide = 2400;
+          const rasterScale = Math.min(1, maxSide / Math.max(1, img.naturalWidth, img.naturalHeight));
+          const imgW = Math.max(1, Math.round(img.naturalWidth * rasterScale));
+          const imgH = Math.max(1, Math.round(img.naturalHeight * rasterScale));
 
           const canvas = document.createElement("canvas");
-          canvas.width = img.naturalWidth;
-          canvas.height = img.naturalHeight;
+          canvas.width = imgW;
+          canvas.height = imgH;
           const ctx = canvas.getContext("2d");
           ctx.fillStyle = "#ffffff";
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(img, 0, 0);
+          ctx.fillRect(0, 0, imgW, imgH);
+          ctx.drawImage(img, 0, 0, imgW, imgH);
           const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+          if (!dataUrl || dataUrl === "data:,") {
+            throw new Error(`Could not encode image "${images[i].file.name}" for PDF.`);
+          }
 
-          const imgW = img.naturalWidth;
-          const imgH = img.naturalHeight;
           const orient = orientMode === "auto" ? (imgW > imgH ? "l" : "p") : orientMode;
 
           if (pageSizeMode === "fit") {
@@ -1409,8 +1733,9 @@
           canvas.height = 0;
         }
 
-        doc.save("images-igdtuwhub.pdf");
-        setStatus(statusEl, `Created ${images.length}-page PDF successfully!`, "success");
+        const i2pOutName = resolveOutputName(document.getElementById("i2p-filename")?.value, "images-igdtuwhub", ".pdf");
+        doc.save(i2pOutName);
+        setStatus(statusEl, `Created ${images.length}-page PDF "${i2pOutName}" successfully!`, "success");
       } catch (err) {
         setStatus(statusEl, err.message || "Failed to generate PDF.", "danger");
       } finally {
@@ -1465,6 +1790,10 @@
               <label for="p2i-pages"><i class="fas fa-list-ol"></i> Pages (blank = all)</label>
               <input type="text" id="p2i-pages" class="tool-input" placeholder="All pages (e.g. 1-3, 5)" />
             </div>
+            <div class="tool-field">
+              <label for="p2i-filename"><i class="fas fa-file-signature"></i> Output Base / ZIP Name</label>
+              <input type="text" id="p2i-filename" class="tool-input" placeholder="Auto (uses PDF filename)" />
+            </div>
           </div>
         </div>
         <div class="tool-actions-bar">
@@ -1486,11 +1815,14 @@
     const dropEl = document.getElementById("p2i-drop");
     const inputEl = document.getElementById("p2i-input");
     const infoEl = document.getElementById("p2i-info");
+    const p2iNameEl = document.getElementById("p2i-filename");
     const runBtn = document.getElementById("p2i-run-btn");
     const zipBtn = document.getElementById("p2i-zip-btn");
     const clearBtn = document.getElementById("p2i-clear-btn");
     const statusEl = document.getElementById("p2i-status");
     const resultsEl = document.getElementById("p2i-results");
+
+    bindAutoOutputName(p2iNameEl);
 
     clearBtn.addEventListener("click", () => {
       revokePreviews();
@@ -1499,6 +1831,7 @@
       renderedItems = [];
       infoEl.innerHTML = "";
       resultsEl.innerHTML = "";
+      setDefaultOutputName(p2iNameEl, "", true);
       zipBtn.style.display = "none";
       runBtn.disabled = true;
       setStatus(statusEl, "");
@@ -1522,6 +1855,7 @@
         loadedFile = file;
         totalPages = pdf.numPages;
         renderedItems = [];
+        setDefaultOutputName(p2iNameEl, splitFilename(file.name).base, true);
         revokePreviews();
         resultsEl.innerHTML = "";
         zipBtn.style.display = "none";
@@ -1570,6 +1904,9 @@
           : Array.from({ length: pdf.numPages }, (_, i) => i);
 
         const { base } = splitFilename(loadedFile.name);
+        const customBase = p2iNameEl?.value.trim()
+          ? splitFilename(resolveOutputName(p2iNameEl.value, base, "")).base || base
+          : base;
 
         for (let i = 0; i < pageIndices.length; i++) {
           const pageNum = pageIndices[i] + 1;
@@ -1588,8 +1925,8 @@
           canvas.width = 0;
           canvas.height = 0;
 
-          const filename = `${base}_page_${String(pageNum).padStart(2, "0")}.${ext}`;
-          renderedItems.push({ blob, filename });
+          const filename = `${customBase}_page_${String(pageNum).padStart(2, "0")}.${ext}`;
+          renderedItems.push({ blob, filename, ext: `.${ext}` });
 
           const url = URL.createObjectURL(blob);
           previewUrls.push(url);
@@ -1597,12 +1934,21 @@
           card.className = "tool-preview-card";
           card.innerHTML = `
             <img src="${url}" alt="${escapeHtml(filename)}" />
-            <div class="tool-preview-name">Page ${pageNum}</div>
-            <div class="tool-preview-meta">${formatBytes(blob.size)}</div>
+            <input type="text" class="tool-input tool-card-rename" data-p2i-rename="${i}" value="${escapeHtml(filename)}" aria-label="Filename for page ${pageNum}" />
+            <div class="tool-preview-meta">Page ${pageNum} &bull; ${formatBytes(blob.size)}</div>
             <button type="button" class="note-mini-btn save" data-p2i-dl="${i}"><i class="fas fa-download"></i> Download</button>
           `;
           resultsEl.appendChild(card);
         }
+
+        resultsEl.querySelectorAll("[data-p2i-rename]").forEach((inp) =>
+          inp.addEventListener("input", () => {
+            const item = renderedItems[parseInt(inp.dataset.p2iRename, 10)];
+            if (item) {
+              item.filename = resolveOutputName(inp.value, splitFilename(item.filename).base, item.ext);
+            }
+          })
+        );
 
         resultsEl.querySelectorAll("[data-p2i-dl]").forEach((b) =>
           b.addEventListener("click", () => {
@@ -1623,10 +1969,14 @@
     zipBtn.addEventListener("click", async () => {
       if (!window.JSZip || renderedItems.length === 0) return;
       const zip = new window.JSZip();
-      renderedItems.forEach((it) => zip.file(it.filename, it.blob));
+      const used = new Set();
+      renderedItems.forEach((it) => zip.file(ensureUniqueName(it.filename, used), it.blob));
       const zipBlob = await zip.generateAsync({ type: "blob" });
       const { base } = splitFilename(loadedFile?.name || "pdf");
-      downloadBlob(zipBlob, `${base}_images.zip`);
+      const zipName = p2iNameEl?.dataset.userEdited
+        ? resolveOutputName(p2iNameEl.value, `${base}_images`, ".zip")
+        : `${base}_images.zip`;
+      downloadBlob(zipBlob, zipName);
     });
   };
 
@@ -1662,6 +2012,10 @@
               <div class="tool-field">
                 <label for="qr-bg">Background</label>
                 <input type="color" id="qr-bg" value="#ffffff" class="tool-color-input" />
+              </div>
+              <div class="tool-field">
+                <label for="qr-filename"><i class="fas fa-file-signature"></i> Output Filename</label>
+                <input type="text" id="qr-filename" class="tool-input" value="igdtuwhub-qr.png" />
               </div>
             </div>
             <button type="button" id="qr-download-btn" class="calculate-btn">
@@ -1718,8 +2072,9 @@
 
     dlBtn.addEventListener("click", () => {
       if (!textEl.value.trim()) return;
+      const qrOutName = resolveOutputName(document.getElementById("qr-filename")?.value, "igdtuwhub-qr", ".png");
       canvas.toBlob((blob) => {
-        if (blob) downloadBlob(blob, "igdtuwhub-qr.png");
+        if (blob) downloadBlob(blob, qrOutName);
       }, "image/png");
     });
 
@@ -1837,8 +2192,7 @@
             setStatus(statusEl, `Compressing ZIP... ${Math.round(meta.percent)}%`, "info");
           }
         );
-        let zipName = (document.getElementById("zip-filename").value || "igdtuwhub-bundle.zip").trim();
-        if (!zipName.toLowerCase().endsWith(".zip")) zipName += ".zip";
+        const zipName = resolveOutputName(document.getElementById("zip-filename")?.value, "igdtuwhub-bundle", ".zip");
         downloadBlob(blob, zipName);
         setStatus(statusEl, `ZIP ready! (${formatBytes(blob.size)})`, "success");
       } catch (err) {
@@ -1905,6 +2259,10 @@
               <label><input type="checkbox" id="ren-seq" style="accent-color:var(--accent-blue);" /> Sequential Number (_01, _02...)</label>
               <input type="number" id="ren-start" class="tool-input" value="1" min="0" placeholder="Start number" />
             </div>
+            <div class="tool-field" id="ren-zip-wrap" style="display:none;">
+              <label for="ren-zipname"><i class="fas fa-file-archive"></i> Output ZIP Name (2+ files)</label>
+              <input type="text" id="ren-zipname" class="tool-input" value="renamed-files.zip" />
+            </div>
           </div>
         </div>
         <div id="ren-list" class="tool-file-list"></div>
@@ -1930,6 +2288,8 @@
     const caseEl = document.getElementById("ren-case");
     const seqEl = document.getElementById("ren-seq");
     const startEl = document.getElementById("ren-start");
+    const renZipWrapEl = document.getElementById("ren-zip-wrap");
+    const renZipNameEl = document.getElementById("ren-zipname");
     const listEl = document.getElementById("ren-list");
     const runBtn = document.getElementById("ren-run-btn");
     const clearBtn = document.getElementById("ren-clear-btn");
@@ -1967,6 +2327,7 @@
 
     const renderPreview = () => {
       runBtn.disabled = files.length === 0;
+      if (renZipWrapEl) renZipWrapEl.style.display = files.length >= 2 ? "flex" : "none";
       container.querySelectorAll(".ren-batch-field").forEach((el) => {
         el.style.display = modeEl.value === "batch" ? "flex" : "none";
       });
@@ -2064,8 +2425,9 @@
         const zip = new window.JSZip();
         files.forEach((f, idx) => zip.file(finalNames[idx], f));
         const zipBlob = await zip.generateAsync({ type: "blob" });
-        downloadBlob(zipBlob, "renamed-files.zip");
-        setStatus(statusEl, `Downloaded ${files.length} renamed files in ZIP!`, "success");
+        const renZipOut = resolveOutputName(renZipNameEl?.value, "renamed-files", ".zip");
+        downloadBlob(zipBlob, renZipOut);
+        setStatus(statusEl, `Downloaded ${files.length} renamed files in "${renZipOut}"!`, "success");
       }
     });
   };
@@ -2178,7 +2540,7 @@
           <i class="fas fa-stamp"></i>
           <strong>Drop PDF or Image(s) here or click to browse</strong>
           <span>Supports PDF (single) or Images (JPG, PNG, WebP — single/batch)</span>
-          <input type="file" id="wm-input" accept="application/pdf,.pdf,image/*" multiple hidden />
+          <input type="file" id="wm-input" accept="application/pdf,.pdf,image/*,.heic,.heif,image/heic,image/heif" multiple hidden />
         </div>
         <div id="wm-file-info"></div>
 
@@ -2230,6 +2592,10 @@
                 <label for="wm-pages">PDF Pages (blank = all, e.g. 1-3, 5)</label>
                 <input type="text" id="wm-pages" class="tool-input" placeholder="All pages" />
               </div>
+              <div class="tool-field">
+                <label for="wm-filename"><i class="fas fa-file-signature"></i> Output Filename</label>
+                <input type="text" id="wm-filename" class="tool-input" placeholder="Auto (e.g. file_watermarked.pdf)" />
+              </div>
             </div>
 
             <div class="tool-actions-bar">
@@ -2267,7 +2633,26 @@
     const logoClearBtn = document.getElementById("wm-logo-clear");
     const pagesWrapEl = document.getElementById("wm-pages-wrap");
     const pagesInputEl = document.getElementById("wm-pages");
+    const wmNameEl = document.getElementById("wm-filename");
     const previewCanvas = document.getElementById("wm-preview-canvas");
+
+    bindAutoOutputName(wmNameEl);
+    const syncWmDefaultName = (forceReset = false) => {
+      if (!sourceMode || sourceFiles.length === 0) {
+        setDefaultOutputName(wmNameEl, "", true);
+        return;
+      }
+      if (sourceMode === "pdf") {
+        const { base } = splitFilename(sourceFiles[0].name);
+        setDefaultOutputName(wmNameEl, `${base}_watermarked.pdf`, forceReset);
+      } else if (sourceFiles.length === 1) {
+        const { base } = splitFilename(sourceFiles[0].name);
+        const ext = sourceFiles[0].type === "image/png" ? ".png" : ".jpg";
+        setDefaultOutputName(wmNameEl, `${base}_watermarked${ext}`, forceReset);
+      } else {
+        setDefaultOutputName(wmNameEl, "watermarked-images.zip", forceReset);
+      }
+    };
     const runBtn = document.getElementById("wm-run-btn");
     const clearBtn = document.getElementById("wm-clear-btn");
     const statusEl = document.getElementById("wm-status");
@@ -2422,6 +2807,7 @@
       basePreviewCanvas = null;
       infoEl.innerHTML = "";
       pagesWrapEl.style.display = "none";
+      setDefaultOutputName(wmNameEl, "", true);
       runBtn.disabled = true;
       setStatus(statusEl, "");
       refreshPreview();
@@ -2445,6 +2831,7 @@
           sourceMode = "pdf";
           sourceFiles = [first];
           pdfTotalPages = pdf.getPageCount();
+          syncWmDefaultName(true);
           pagesWrapEl.style.display = "flex";
           infoEl.innerHTML = `<div class="tool-selected-pill"><i class="fas fa-file-pdf" style="color:var(--accent-pink);"></i> <strong>${escapeHtml(first.name)}</strong> &bull; ${formatBytes(first.size)} &bull; ${pdfTotalPages} pages</div>`;
           runBtn.disabled = false;
@@ -2472,7 +2859,7 @@
           setStatus(statusEl, "Could not load this PDF. Make sure it is valid and not password-locked.", "danger");
         }
       } else {
-        const imgs = picked.filter((f) => f.type.startsWith("image/"));
+        const imgs = picked.filter(isSupportedImageFile);
         if (imgs.length === 0) {
           setStatus(statusEl, "Please select a PDF or image file (JPG, PNG, WebP).", "warning");
           return;
@@ -2480,6 +2867,7 @@
         sourceMode = "images";
         sourceFiles = imgs;
         pdfTotalPages = 0;
+        syncWmDefaultName(true);
         pagesWrapEl.style.display = "none";
         const totalSz = imgs.reduce((s, f) => s + f.size, 0);
         infoEl.innerHTML = `<div class="tool-selected-pill"><i class="fas fa-images" style="color:var(--accent-blue);"></i> <strong>${imgs.length} image(s)</strong> &bull; ${formatBytes(totalSz)}</div>`;
@@ -2609,8 +2997,9 @@
 
           const outBytes = await doc.save();
           const { base } = splitFilename(sourceFiles[0].name);
-          downloadBlob(new Blob([outBytes], { type: "application/pdf" }), `${base}_watermarked.pdf`);
-          setStatus(statusEl, `Watermarked ${targetIndices.length} PDF page(s) successfully!`, "success");
+          const outPdfName = resolveOutputName(wmNameEl?.value, `${base}_watermarked`, ".pdf");
+          downloadBlob(new Blob([outBytes], { type: "application/pdf" }), outPdfName);
+          setStatus(statusEl, `Watermarked ${targetIndices.length} PDF page(s) as "${outPdfName}"!`, "success");
         } else {
           const results = [];
           for (let i = 0; i < sourceFiles.length; i++) {
@@ -2628,20 +3017,32 @@
             const ext = isPng ? ".png" : ".jpg";
             const blob = await canvasToBlob(outC, outMime, 0.92);
             const { base } = splitFilename(sourceFiles[i].name);
-            results.push({ blob, filename: `${base}_watermarked${ext}` });
+            results.push({ blob, filename: `${base}_watermarked${ext}`, ext });
           }
 
           if (results.length === 1) {
-            downloadBlob(results[0].blob, results[0].filename);
-            setStatus(statusEl, `Downloaded "${results[0].filename}"!`, "success");
+            const outImgName = resolveOutputName(
+              wmNameEl?.value,
+              splitFilename(results[0].filename).base,
+              results[0].ext
+            );
+            downloadBlob(results[0].blob, outImgName);
+            setStatus(statusEl, `Downloaded "${outImgName}"!`, "success");
           } else {
             if (!window.JSZip) throw new Error("ZIP library unavailable.");
             const zip = new window.JSZip();
             const used = new Set();
-            results.forEach((it) => zip.file(ensureUniqueName(it.filename, used), it.blob));
+            const wmZipName = resolveOutputName(wmNameEl?.value, "watermarked-images", ".zip");
+            const customZipBase = wmNameEl?.dataset.userEdited ? splitFilename(wmZipName).base : "";
+            results.forEach((it, idx) => {
+              const entryName = customZipBase
+                ? `${customZipBase}_${String(idx + 1).padStart(2, "0")}${it.ext}`
+                : it.filename;
+              zip.file(ensureUniqueName(entryName, used), it.blob);
+            });
             const zipBlob = await zip.generateAsync({ type: "blob" });
-            downloadBlob(zipBlob, "watermarked-images.zip");
-            setStatus(statusEl, `Watermarked ${results.length} images into ZIP!`, "success");
+            downloadBlob(zipBlob, wmZipName);
+            setStatus(statusEl, `Watermarked ${results.length} images into "${wmZipName}"!`, "success");
           }
         }
       } catch (err) {

@@ -1556,6 +1556,7 @@ function solve(input) {
                 <form id="feedback-form-ajax" action="https://api.web3forms.com/submit" method="POST" class="custom-feedback-form">
                     <input type="hidden" name="access_key" value="2e0d3ded-0ce3-467e-b75a-9344fed9214f">
                     <input type="hidden" id="feedback-topic" name="topic" value="${escapeHtml(activeTopic)}">
+                    <input type="checkbox" name="botcheck" style="display: none;" tabindex="-1" autocomplete="off">
 
                     <div class="form-group">
                         <label>Topic</label>
@@ -1765,6 +1766,7 @@ function solve(input) {
               subjectInfo: subjectInfoVal,
               driveLink: driveLinkVal,
               message: messageVal,
+              botcheck: Boolean(form.querySelector('input[name="botcheck"]')?.checked),
             };
             if (selectedFile) {
               payload.fileName = selectedFile.name;
@@ -2541,7 +2543,6 @@ function solve(input) {
                         </div>
                         <div class="card-meta-info">
                             <span>${escapeHtml(subject)}</span>
-                            <span class="card-sub-hint">Notes &amp; PYQs</span>
                         </div>
                         <button type="button" class="pin-toggle-btn ${pinned ? "pinned" : ""}" data-pin-subject="${escapeHtml(subject)}" title="${pinned ? "Unpin from Home" : "Pin to Home"}" aria-label="Pin ${escapeHtml(subject)}">
                             <i class="fas fa-thumbtack"></i>
@@ -2692,7 +2693,7 @@ function solve(input) {
     "Competitive Coding":
       "coming-soon.html",
     "Disaster Management":
-      "coming-soon.html",
+      "https://drive.google.com/drive/folders/1GeAB3fwcYrjAsnxtjwN9rU7jDzBu6QgS",
 
     //"subject": "link",
     // add more subjects here...
@@ -2809,6 +2810,12 @@ function solve(input) {
       "https://drive.google.com/drive/folders/1Ty7qvCZsYghf4x9aQKev_a2oukkdra8E",
     "Understanding Human Values":
       "https://drive.google.com/drive/folders/1kqH7SAEvLtVpkUqsE49iOjCyVmndyQjn?usp=drive_link",
+    "Java Programming":
+      "https://drive.google.com/drive/folders/1M1kg_JRWUTPodftAslTZbjAP5Pb4xRIo",
+    "Disaster Management":
+      "https://drive.google.com/drive/folders/1Vz270E_G7S2LQpCrGKYeMwRNJqn3UF_s",
+    "Social Network and Mining":
+      "https://drive.google.com/drive/folders/1tFLzWX4VgRjbEOKWyzrcC5vKfspkAOFp",
 
     
     // keep adding subjects with their PYQ links...

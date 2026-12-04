@@ -5635,6 +5635,13 @@ select.tool-input {
   text-overflow: ellipsis;
 }
 
+.tool-card-rename {
+  font-size: 0.78rem;
+  padding: 0.38rem 0.55rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
 .tool-preview-meta {
   font-size: 0.76rem;
   color: #9e9e9e;
